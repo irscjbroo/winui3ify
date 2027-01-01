@@ -25,6 +25,8 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.dp
+import com.winui3ify.launcher.ui.theme.FluentMotion
 import com.winui3ify.launcher.ui.theme.LocalFluentPalette
 
 /**
@@ -43,12 +45,12 @@ data class StylusHoverSnapshot(
 val LocalStylusHoverSnapshot = compositionLocalOf { StylusHoverSnapshot() }
 
 /**
- * WinUI 3 Fluent hover highlight modifier with explicit Android Stylus hover support.
+ * First-party WinUI 3 Fluent Reveal light halo for Android stylus hover ([MotionEvent.TOOL_TYPE_STYLUS] /
+ * [MotionEvent.ACTION_HOVER_MOVE]) and pointer hover.
  *
- * Responds both to Activity-level [MotionEvent.TOOL_TYPE_STYLUS] / [MotionEvent.ACTION_HOVER_MOVE]
- * events (via [LocalStylusHoverSnapshot]) and Compose [PointerEventType.Enter]/[PointerEventType.Move]
- * events for [PointerType.Stylus] and [PointerType.Mouse], rendering a subtle Fluent translucent
- * hover fill, 1px illuminated stroke, and radial Reveal spotlight following the stylus tip.
+ * Softly illuminates BOTH the surface (subtle radial spotlight) AND the border (directional
+ * radial border halo centered on the live stylus pointer coordinates, even when the stylus
+ * approaches near the edge of neighboring tiles).
  */
 fun Modifier.fluentStylusHover(
     shape: Shape,
@@ -63,14 +65,21 @@ fun Modifier.fluentStylusHover(
     var composeHovered by remember { mutableStateOf(false) }
     var composePointerPos by remember { mutableStateOf<Offset?>(null) }
 
+    val globalPos = Offset(globalStylusHover.rootX, globalStylusHover.rootY)
     val globalHit = globalStylusHover.isHovering &&
         boundsInRoot != Rect.Zero &&
-        boundsInRoot.contains(Offset(globalStylusHover.rootX, globalStylusHover.rootY))
+        boundsInRoot.contains(globalPos)
+
+    // Proximity halo for Fluent Reveal border illumination on adjacent tiles/controls
+    val proximityPaddingPx = 48f
+    val globalNearBorder = globalStylusHover.isHovering &&
+        boundsInRoot != Rect.Zero &&
+        boundsInRoot.inflate(proximityPaddingPx).contains(globalPos)
 
     val isHovered = composeHovered || globalHit
 
     val activeLocalPosition: Offset? = when {
-        globalHit -> Offset(
+        globalHit || globalNearBorder -> Offset(
             x = globalStylusHover.rootX - boundsInRoot.left,
             y = globalStylusHover.rootY - boundsInRoot.top
         )
@@ -80,8 +89,24 @@ fun Modifier.fluentStylusHover(
 
     val hoverAlpha by animateFloatAsState(
         targetValue = if (isHovered) 1f else 0f,
-        animationSpec = tween(durationMillis = 120),
-        label = "fluentStylusHoverAlpha"
+        animationSpec = tween(
+            durationMillis = FluentMotion.ICON_STATE_DURATION_MS,
+            easing = FluentMotion.StandardEasing
+        ),
+        label = "fluentRevealSurfaceAlpha"
+    )
+
+    val borderHaloAlpha by animateFloatAsState(
+        targetValue = when {
+            isHovered -> 1f
+            globalNearBorder -> 0.55f
+            else -> 0f
+        },
+        animationSpec = tween(
+            durationMillis = FluentMotion.ICON_STATE_DURATION_MS,
+            easing = FluentMotion.StandardEasing
+        ),
+        label = "fluentRevealBorderAlpha"
     )
 
     this
@@ -121,38 +146,58 @@ fun Modifier.fluentStylusHover(
             }
         }
         .drawWithContent {
-            if (hoverAlpha > 0.005f) {
-                val outline = shape.createOutline(size, layoutDirection, this)
+            val outline = if (hoverAlpha > 0.005f || borderHaloAlpha > 0.005f) {
+                shape.createOutline(size, layoutDirection, this)
+            } else {
+                null
+            }
 
-                // Subtle Fluent hover fill
+            val glowCenter = activeLocalPosition ?: Offset(size.width / 2f, size.height / 2f)
+
+            if (outline != null && hoverAlpha > 0.005f) {
+                // Subtle Fluent surface fill
                 drawOutline(
                     outline = outline,
                     color = palette.hoverFill.copy(alpha = palette.hoverFill.alpha * hoverAlpha)
                 )
 
-                // Subtle radial Reveal spotlight tracking stylus hover position
-                val glowCenter = activeLocalPosition ?: Offset(size.width / 2f, size.height / 2f)
-                val glowRadius = (size.maxDimension * 0.9f).coerceAtLeast(36f)
+                // Soft Fluent Reveal radial surface spotlight following stylus tip
+                val surfaceRadius = (size.maxDimension * 0.85f).coerceAtLeast(44f)
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            palette.revealGlow.copy(alpha = palette.revealGlow.alpha * hoverAlpha),
+                            palette.revealHaloSurface.copy(
+                                alpha = palette.revealHaloSurface.alpha * hoverAlpha
+                            ),
                             Color.Transparent
                         ),
                         center = glowCenter,
-                        radius = glowRadius
+                        radius = surfaceRadius
                     )
                 )
             }
 
             drawContent()
 
-            if (hoverAlpha > 0.005f) {
-                val outline = shape.createOutline(size, layoutDirection, this)
+            if (outline != null && borderHaloAlpha > 0.005f) {
+                // Fluent Reveal light halo concentrated along the border nearest the stylus tip
+                val borderRadius = (size.maxDimension * 0.7f).coerceAtLeast(64f)
                 drawOutline(
                     outline = outline,
-                    color = palette.hoverBorder.copy(alpha = palette.hoverBorder.alpha * hoverAlpha),
-                    style = Stroke(width = 1f)
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            palette.revealHaloBorder.copy(
+                                alpha = palette.revealHaloBorder.alpha * borderHaloAlpha
+                            ),
+                            palette.hoverBorder.copy(
+                                alpha = palette.hoverBorder.alpha * borderHaloAlpha * 0.5f
+                            ),
+                            Color.Transparent
+                        ),
+                        center = glowCenter,
+                        radius = borderRadius
+                    ),
+                    style = Stroke(width = 1.25.dp.toPx())
                 )
             }
         }

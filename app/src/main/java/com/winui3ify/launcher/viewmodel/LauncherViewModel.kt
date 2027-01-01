@@ -1,10 +1,17 @@
 package com.winui3ify.launcher.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.media.AudioManager
+import android.net.Uri
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.winui3ify.launcher.data.AppInfo
 import com.winui3ify.launcher.data.AppRepository
+import com.winui3ify.launcher.data.FluentPreferencesStore
+import com.winui3ify.launcher.data.FluentSettingsState
 import com.winui3ify.launcher.data.PinnedAppsStore
 import com.winui3ify.launcher.data.PinnedTile
 import com.winui3ify.launcher.data.PinnedTileConfig
@@ -21,6 +28,31 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class ActiveFlyout {
+    NONE,
+    QUICK_SETTINGS,
+    NOTIFICATIONS,
+    SETTINGS
+}
+
+data class LauncherNotification(
+    val id: String,
+    val appTitle: String,
+    val title: String,
+    val body: String,
+    val timestampLabel: String,
+    val isAccent: Boolean = false
+)
+
+data class MediaControlState(
+    val isPlaying: Boolean = false,
+    val volumeFraction: Float = 0.5f,
+    val statusLabel: String = "System Media"
+)
 
 data class LauncherUiState(
     val allApps: List<AppInfo> = emptyList(),
@@ -29,20 +61,31 @@ data class LauncherUiState(
     val selectedEditTileKey: String? = null,
     val searchQuery: String = "",
     val isLoadingApps: Boolean = true,
-    val isQuickSettingsOpen: Boolean = false,
+    val activeFlyout: ActiveFlyout = ActiveFlyout.NONE,
     val isJumpListOpen: Boolean = false,
     val quickSettings: QuickSettingsState = QuickSettingsState(),
-    val systemMetrics: SystemMetrics = SystemMetrics()
+    val systemMetrics: SystemMetrics = SystemMetrics(),
+    val fluentSettings: FluentSettingsState = FluentSettingsState(),
+    val fontFeedbackMessage: String? = null,
+    val mediaState: MediaControlState = MediaControlState(),
+    val notifications: List<LauncherNotification> = emptyList()
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appRepository = AppRepository(application)
     private val pinnedAppsStore = PinnedAppsStore(application)
+    private val fluentPreferencesStore = FluentPreferencesStore(application)
     private val rootShellManager = RootShellManager(application)
     private val systemMetricsProvider = SystemMetricsProvider(application, rootShellManager)
+    private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    private val _uiState = MutableStateFlow(LauncherUiState())
+    private val _uiState = MutableStateFlow(
+        LauncherUiState(
+            fluentSettings = fluentPreferencesStore.load(),
+            mediaState = readMediaState()
+        )
+    )
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     private var metricsPollingJob: Job? = null
@@ -101,7 +144,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { state ->
             state.copy(
                 selectedEditTileKey = if (state.selectedEditTileKey == componentKey) null else componentKey,
-                isQuickSettingsOpen = false
+                activeFlyout = ActiveFlyout.NONE
             )
         }
     }
@@ -118,48 +161,136 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 isJumpListOpen = open,
-                isQuickSettingsOpen = if (open) false else it.isQuickSettingsOpen
+                activeFlyout = if (open) ActiveFlyout.NONE else it.activeFlyout
             )
         }
     }
 
-    fun toggleQuickSettings() {
-        val willOpen = !_uiState.value.isQuickSettingsOpen
+    fun toggleFlyout(target: ActiveFlyout) {
+        val next = if (_uiState.value.activeFlyout == target) ActiveFlyout.NONE else target
         _uiState.update {
             it.copy(
-                isQuickSettingsOpen = willOpen,
+                activeFlyout = next,
                 isJumpListOpen = false,
-                selectedEditTileKey = null
+                selectedEditTileKey = null,
+                fontFeedbackMessage = if (next == ActiveFlyout.SETTINGS) it.fontFeedbackMessage else null
             )
         }
-        if (willOpen) {
+        if (next == ActiveFlyout.QUICK_SETTINGS) {
             refreshQuickSettingsStates()
+            refreshMediaState()
             sampleMetricsOnce()
         }
     }
 
     fun openQuickSettings() {
-        if (_uiState.value.isQuickSettingsOpen) return
-        _uiState.update {
-            it.copy(
-                isQuickSettingsOpen = true,
-                isJumpListOpen = false,
-                selectedEditTileKey = null
-            )
-        }
-        refreshQuickSettingsStates()
-        sampleMetricsOnce()
+        if (_uiState.value.activeFlyout == ActiveFlyout.QUICK_SETTINGS) return
+        toggleFlyout(ActiveFlyout.QUICK_SETTINGS)
     }
 
     fun closeAllOverlays() {
         _uiState.update {
             it.copy(
-                isQuickSettingsOpen = false,
+                activeFlyout = ActiveFlyout.NONE,
                 isJumpListOpen = false,
-                selectedEditTileKey = null
+                selectedEditTileKey = null,
+                fontFeedbackMessage = null
             )
         }
     }
+
+    // --- Fluent Settings ---
+
+    fun setTransparencyEnabled(enabled: Boolean) {
+        val updated = fluentPreferencesStore.setTransparencyEnabled(enabled)
+        _uiState.update { it.copy(fluentSettings = updated) }
+    }
+
+    fun setLiveTileRadiusDp(radiusDp: Float) {
+        val updated = fluentPreferencesStore.setLiveTileRadiusDp(radiusDp)
+        _uiState.update { it.copy(fluentSettings = updated) }
+    }
+
+    fun importCustomFont(uri: Uri) {
+        viewModelScope.launch {
+            val result = fluentPreferencesStore.importCustomFont(uri)
+            result.onSuccess { updated ->
+                _uiState.update {
+                    it.copy(
+                        fluentSettings = updated,
+                        fontFeedbackMessage = "Loaded ${updated.customFontName ?: "custom font"}"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        fontFeedbackMessage = err.message ?: "Unable to load selected font file"
+                    )
+                }
+            }
+        }
+    }
+
+    fun resetCustomFont() {
+        val updated = fluentPreferencesStore.clearCustomFont()
+        _uiState.update {
+            it.copy(
+                fluentSettings = updated,
+                fontFeedbackMessage = "Restored bundled Selawik font"
+            )
+        }
+    }
+
+    // --- Notifications ---
+
+    fun dismissNotification(id: String) {
+        _uiState.update { state ->
+            state.copy(notifications = state.notifications.filterNot { it.id == id })
+        }
+    }
+
+    fun clearAllNotifications() {
+        _uiState.update { it.copy(notifications = emptyList()) }
+    }
+
+    // --- Media Card ---
+
+    fun sendMediaKey(keyCode: Int) {
+        val am = audioManager ?: return
+        val now = SystemClock.uptimeMillis()
+        am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+        am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+        viewModelScope.launch {
+            delay(180L)
+            refreshMediaState()
+        }
+    }
+
+    fun setMediaVolume(fraction: Float) {
+        val am = audioManager ?: return
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val target = (fraction.coerceIn(0f, 1f) * max).toInt()
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        refreshMediaState()
+    }
+
+    private fun refreshMediaState() {
+        _uiState.update { it.copy(mediaState = readMediaState()) }
+    }
+
+    private fun readMediaState(): MediaControlState {
+        val am = audioManager ?: return MediaControlState()
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val active = am.isMusicActive
+        return MediaControlState(
+            isPlaying = active,
+            volumeFraction = (current.toFloat() / max.toFloat()).coerceIn(0f, 1f),
+            statusLabel = if (active) "Now playing" else "Ready for playback"
+        )
+    }
+
+    // --- Root Quick Settings ---
 
     fun retryRootRequest() {
         initializeRootAndStates(forceRetry = true)
@@ -228,6 +359,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val isGranted = status == RootStatus.GRANTED
             val (wifi, bluetooth, darkMode) = rootShellManager.readToggleStates(isGranted)
 
+            val timeLabel = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+            val initialNotifications = buildList {
+                add(
+                    LauncherNotification(
+                        id = "root_shell_status",
+                        appTitle = "WinUI3ify Shell",
+                        title = if (isGranted) "Root shell connected" else "Root access not granted",
+                        body = detail,
+                        timestampLabel = timeLabel,
+                        isAccent = isGranted
+                    )
+                )
+                add(
+                    LauncherNotification(
+                        id = "fluent_tips",
+                        appTitle = "Fluent Shell",
+                        title = "WP 8.1 × WinUI 3 ready",
+                        body = "Hold any Start tile to resize or reorder. Open Fluent Settings to adjust corner radius, transparency, or load a custom .ttf font.",
+                        timestampLabel = timeLabel
+                    )
+                )
+            }
+
             _uiState.update {
                 it.copy(
                     quickSettings = it.quickSettings.copy(
@@ -237,7 +391,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         bluetoothEnabled = bluetooth,
                         darkModeEnabled = darkMode,
                         lastError = null
-                    )
+                    ),
+                    notifications = if (it.notifications.isEmpty()) initialNotifications else it.notifications
                 )
             }
             sampleMetricsOnce()
@@ -310,7 +465,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         metricsPollingJob = viewModelScope.launch {
             while (isActive) {
                 sampleMetricsOnce()
-                val intervalMs = if (_uiState.value.isQuickSettingsOpen) 2_000L else 5_000L
+                val intervalMs = if (_uiState.value.activeFlyout == ActiveFlyout.QUICK_SETTINGS) {
+                    2_000L
+                } else {
+                    5_000L
+                }
                 delay(intervalMs)
             }
         }

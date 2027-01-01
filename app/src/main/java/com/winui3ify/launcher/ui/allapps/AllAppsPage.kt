@@ -1,14 +1,7 @@
 package com.winui3ify.launcher.ui.allapps
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,16 +23,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +41,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,9 +48,15 @@ import androidx.compose.ui.unit.sp
 import com.winui3ify.launcher.data.AppInfo
 import com.winui3ify.launcher.ui.components.AcrylicSurface
 import com.winui3ify.launcher.ui.components.AppIconImage
+import com.winui3ify.launcher.ui.components.FluentIcon
+import com.winui3ify.launcher.ui.components.FluentIcons
+import com.winui3ify.launcher.ui.components.FluentStatefulIcon
+import com.winui3ify.launcher.ui.components.MicaSurface
+import com.winui3ify.launcher.ui.components.fluentElevationBorder
 import com.winui3ify.launcher.ui.components.fluentStylusHover
+import com.winui3ify.launcher.ui.components.rememberFluentHaptics
+import com.winui3ify.launcher.ui.theme.FluentShapes
 import com.winui3ify.launcher.ui.theme.LocalFluentPalette
-import kotlinx.coroutines.launch
 
 private val JUMP_ALPHABET: List<String> = listOf("#") + ('A'..'Z').map { it.toString() }
 
@@ -89,19 +78,19 @@ fun AllAppsPage(
     pinnedKeys: Set<String>,
     searchQuery: String,
     isLoadingApps: Boolean,
-    isJumpListOpen: Boolean,
     focusSearchNonce: Int,
+    jumpToLetterEvent: Pair<String, Int>?,
     onSearchQueryChange: (String) -> Unit,
     onAppClick: (AppInfo) -> Unit,
     onTogglePin: (AppInfo) -> Unit,
     onRefreshApps: () -> Unit,
-    onSetJumpListOpen: (Boolean) -> Unit,
+    onOpenJumpList: () -> Unit,
     onBackToStart: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalFluentPalette.current
+    val haptics = rememberFluentHaptics()
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
     val searchFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(focusSearchNonce) {
@@ -141,148 +130,163 @@ fun AllAppsPage(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Frosted WinUI 3 subtle backdrop panel keeping wallpaper visible underneath
-        Column(
+    LaunchedEffect(jumpToLetterEvent) {
+        val letter = jumpToLetterEvent?.first ?: return@LaunchedEffect
+        letterIndexMap[letter]?.let { targetIndex ->
+            listState.animateScrollToItem(targetIndex)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
+        // WP 8.1 / Fluent display title
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 8.dp)
         ) {
-            // Top WP 8.1 / WinUI 3 All Apps Header + Search Bar
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Text(
+                text = "all apps",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Light
+                ),
+                color = palette.textPrimary
+            )
+            Text(
+                text = "${allApps.size} installed",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary
+            )
+        }
+
+        // Top control row (strict 4dp inner control radius)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp)
+        ) {
+            MicaSurface(
+                shape = FluentShapes.Control,
+                tintColor = palette.micaTileTint,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 10.dp)
+                    .size(40.dp)
+                    .fluentStylusHover(FluentShapes.Control)
+                    .clickable {
+                        haptics.tick()
+                        onBackToStart()
+                    }
             ) {
-                val buttonShape = RoundedCornerShape(10.dp)
-                AcrylicSurface(
-                    shape = buttonShape,
-                    tintColor = palette.tileTint,
-                    blurRadius = 22.dp,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .fluentStylusHover(buttonShape)
-                        .clickable(onClick = onBackToStart)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back to Start Screen",
-                            tint = palette.textPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-
-                WinUI3SearchField(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    focusRequester = searchFocusRequester,
-                    modifier = Modifier.weight(1f)
-                )
-
-                AcrylicSurface(
-                    shape = buttonShape,
-                    tintColor = palette.tileTint,
-                    blurRadius = 22.dp,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .fluentStylusHover(buttonShape)
-                        .clickable(onClick = onRefreshApps)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh apps",
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    FluentIcon(
+                        iconRes = FluentIcons.ArrowLeftRegular,
+                        contentDescription = "Back to Start Screen",
+                        tint = palette.textPrimary,
+                        size = 18.dp
+                    )
                 }
             }
 
-            if (isLoadingApps && allApps.isEmpty()) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    CircularProgressIndicator(
-                        color = palette.accent,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-            } else if (entries.isEmpty()) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    Text(
-                        text = "No apps match \"$trimmedQuery\"",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    items(
-                        items = entries,
-                        key = { it.key }
-                    ) { entry ->
-                        when (entry) {
-                            is AllAppsListEntry.LetterHeader -> {
-                                WP81LetterSectionTile(
-                                    letter = entry.letter,
-                                    onClick = { onSetJumpListOpen(true) }
-                                )
-                            }
+            WinUI3SearchField(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                focusRequester = searchFocusRequester,
+                modifier = Modifier.weight(1f)
+            )
 
-                            is AllAppsListEntry.AppRow -> {
-                                WP81FluentAppRow(
-                                    app = entry.app,
-                                    isPinned = entry.app.componentKey in pinnedKeys,
-                                    onClick = { onAppClick(entry.app) },
-                                    onTogglePin = { onTogglePin(entry.app) }
-                                )
-                            }
-                        }
+            MicaSurface(
+                shape = FluentShapes.Control,
+                tintColor = palette.micaTileTint,
+                modifier = Modifier
+                    .size(40.dp)
+                    .fluentStylusHover(FluentShapes.Control)
+                    .clickable {
+                        haptics.tick()
+                        onRefreshApps()
                     }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    FluentIcon(
+                        iconRes = FluentIcons.RefreshRegular,
+                        contentDescription = "Refresh installed apps",
+                        tint = palette.textSecondary,
+                        size = 18.dp
+                    )
                 }
             }
         }
 
-        // Signature Windows Phone 8.1 A–Z Jump List Overlay styled in WinUI 3 Frosted Glass
-        AnimatedVisibility(
-            visible = isJumpListOpen,
-            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.94f, animationSpec = tween(160)),
-            exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            AlphabetJumpGridOverlay(
-                availableLetters = letterIndexMap.keys,
-                onSelectLetter = { letter ->
-                    onSetJumpListOpen(false)
-                    letterIndexMap[letter]?.let { targetIndex ->
-                        coroutineScope.launch {
-                            listState.animateScrollToItem(targetIndex)
+        if (isLoadingApps && allApps.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                CircularProgressIndicator(
+                    color = palette.accent,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        } else if (entries.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                Text(
+                    text = "No apps match \"$trimmedQuery\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                items(
+                    items = entries,
+                    key = { it.key }
+                ) { entry ->
+                    when (entry) {
+                        is AllAppsListEntry.LetterHeader -> {
+                            WP81LetterSectionTile(
+                                letter = entry.letter,
+                                onClick = {
+                                    haptics.tick()
+                                    onOpenJumpList()
+                                }
+                            )
+                        }
+
+                        is AllAppsListEntry.AppRow -> {
+                            WP81FluentAppRow(
+                                app = entry.app,
+                                isPinned = entry.app.componentKey in pinnedKeys,
+                                onClick = { onAppClick(entry.app) },
+                                onTogglePin = {
+                                    haptics.contextClick()
+                                    onTogglePin(entry.app)
+                                }
+                            )
                         }
                     }
-                },
-                onDismiss = { onSetJumpListOpen(false) }
-            )
+                }
+            }
         }
     }
 }
@@ -295,13 +299,12 @@ private fun WinUI3SearchField(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalFluentPalette.current
-    val shape = RoundedCornerShape(10.dp)
     var isFocused by remember { mutableStateOf(false) }
 
-    AcrylicSurface(
-        shape = shape,
+    MicaSurface(
+        shape = FluentShapes.Control,
         tintColor = palette.searchFill,
-        blurRadius = 22.dp,
+        accentBorder = if (isFocused) palette.accent else null,
         modifier = modifier
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -309,16 +312,18 @@ private fun WinUI3SearchField(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
-                    .padding(horizontal = 12.dp)
+                    .height(38.dp)
+                    .padding(horizontal = 10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
+                FluentStatefulIcon(
+                    regularRes = FluentIcons.SearchRegular,
+                    filledRes = FluentIcons.SearchFilled,
+                    isActive = isFocused || query.isNotEmpty(),
                     contentDescription = "Search apps",
                     tint = if (isFocused) palette.accent else palette.textSecondary,
-                    modifier = Modifier.size(18.dp)
+                    size = 17.dp
                 )
-                Spacer(modifier = Modifier.width(9.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier.weight(1f)
@@ -345,26 +350,25 @@ private fun WinUI3SearchField(
                     )
                 }
                 if (query.isNotEmpty()) {
-                    val clearShape = RoundedCornerShape(6.dp)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(clearShape)
-                            .fluentStylusHover(clearShape)
+                            .clip(FluentShapes.Control)
+                            .fluentStylusHover(FluentShapes.Control)
                             .clickable { onQueryChange("") }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
+                        FluentIcon(
+                            iconRes = FluentIcons.DismissRegular,
                             contentDescription = "Clear search",
                             tint = palette.textSecondary,
-                            modifier = Modifier.size(15.dp)
+                            size = 14.dp
                         )
                     }
                 }
             }
 
-            // Signature WinUI 3 bottom accent focus strip
+            // Signature WinUI 3 bottom accent focus hairline
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -381,8 +385,6 @@ private fun WP81LetterSectionTile(
     onClick: () -> Unit
 ) {
     val palette = LocalFluentPalette.current
-    val shape = RoundedCornerShape(9.dp)
-    val hairlineDp = with(LocalDensity.current) { 1f.toDp() }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -390,14 +392,13 @@ private fun WP81LetterSectionTile(
             .fillMaxWidth()
             .padding(top = 10.dp, bottom = 2.dp)
     ) {
-        AcrylicSurface(
-            shape = shape,
-            tintColor = palette.tileTintAccent,
-            blurRadius = 22.dp,
+        MicaSurface(
+            shape = FluentShapes.Control,
+            tintColor = palette.micaTileAccentTint,
+            accentBorder = palette.accent,
             modifier = Modifier
                 .size(40.dp)
-                .border(hairlineDp, palette.accent.copy(alpha = 0.65f), shape)
-                .fluentStylusHover(shape)
+                .fluentStylusHover(FluentShapes.Control)
                 .clickable(onClick = onClick)
         ) {
             Box(
@@ -407,8 +408,8 @@ private fun WP81LetterSectionTile(
                 Text(
                     text = letter,
                     style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Normal
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Light
                     ),
                     color = palette.accent
                 )
@@ -426,28 +427,24 @@ private fun WP81FluentAppRow(
     onTogglePin: () -> Unit
 ) {
     val palette = LocalFluentPalette.current
-    val rowShape = RoundedCornerShape(10.dp)
-    val iconTileShape = RoundedCornerShape(9.dp)
-    val pinShape = RoundedCornerShape(8.dp)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(rowShape)
-            .fluentStylusHover(rowShape)
+            .clip(FluentShapes.Control)
+            .fluentStylusHover(FluentShapes.Control)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onTogglePin
             )
             .padding(vertical = 4.dp, horizontal = 4.dp)
     ) {
-        // WP 8.1 square app icon block reimagined in WinUI 3 Acrylic glass
-        AcrylicSurface(
-            shape = iconTileShape,
-            tintColor = palette.tileTint,
-            blurRadius = 20.dp,
-            modifier = Modifier.size(42.dp)
+        // WP 8.1 square icon tile in WinUI 3 Mica (4dp nested radius)
+        MicaSurface(
+            shape = FluentShapes.Control,
+            tintColor = palette.micaTileTint,
+            modifier = Modifier.size(40.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -455,19 +452,16 @@ private fun WP81FluentAppRow(
             ) {
                 AppIconImage(
                     app = app,
-                    size = 28.dp
+                    size = 26.dp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(13.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Text(
             text = app.label,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Normal
-            ),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
             color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -478,41 +472,43 @@ private fun WP81FluentAppRow(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(34.dp)
-                .clip(pinShape)
-                .fluentStylusHover(pinShape)
+                .clip(FluentShapes.Control)
+                .fluentStylusHover(FluentShapes.Control)
                 .clickable(onClick = onTogglePin)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.PushPin,
+            FluentStatefulIcon(
+                regularRes = FluentIcons.PinRegular,
+                filledRes = FluentIcons.PinFilled,
+                isActive = isPinned,
                 contentDescription = if (isPinned) "Unpin ${app.label}" else "Pin ${app.label} to Start",
                 tint = if (isPinned) palette.accent else palette.textTertiary,
-                modifier = Modifier.size(16.dp)
+                size = 16.dp
             )
         }
     }
 }
 
 @Composable
-private fun AlphabetJumpGridOverlay(
+fun AlphabetJumpGridOverlay(
     availableLetters: Set<String>,
     onSelectLetter: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalFluentPalette.current
-    val hairlineDp = with(LocalDensity.current) { 1f.toDp() }
 
     AcrylicSurface(
-        shape = RoundedCornerShape(0.dp),
+        shape = FluentShapes.Flyout,
         tintColor = palette.flyoutTint,
-        blurRadius = 32.dp,
-        modifier = Modifier
+        blurRadius = 28.dp,
+        modifier = modifier
             .fillMaxSize()
             .clickable(onClick = onDismiss)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp)
+                .padding(16.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -526,29 +522,29 @@ private fun AlphabetJumpGridOverlay(
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.textPrimary
                 )
-                val closeShape = RoundedCornerShape(8.dp)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(closeShape)
+                        .clip(FluentShapes.Control)
                         .background(palette.cardFill)
-                        .fluentStylusHover(closeShape)
+                        .fluentElevationBorder(FluentShapes.Control, palette.isDark)
+                        .fluentStylusHover(FluentShapes.Control)
                         .clickable(onClick = onDismiss)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
+                    FluentIcon(
+                        iconRes = FluentIcons.DismissRegular,
                         contentDescription = "Close jump list",
                         tint = palette.textPrimary,
-                        modifier = Modifier.size(18.dp)
+                        size = 16.dp
                     )
                 }
             }
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -558,27 +554,22 @@ private fun AlphabetJumpGridOverlay(
                     key = { "jump_$it" }
                 ) { letter ->
                     val isAvailable = letter in availableLetters
-                    val tileShape = RoundedCornerShape(10.dp)
 
                     Box(
                         contentAlignment = Alignment.BottomStart,
                         modifier = Modifier
                             .aspectRatio(1f)
-                            .alpha(if (isAvailable) 1f else 0.28f)
-                            .clip(tileShape)
+                            .alpha(if (isAvailable) 1f else 0.26f)
+                            .clip(FluentShapes.Control)
                             .background(
-                                if (isAvailable) palette.tileTintAccent else palette.cardFill
+                                if (isAvailable) palette.micaTileAccentTint else palette.cardFill
                             )
-                            .border(
-                                width = hairlineDp,
-                                color = if (isAvailable) {
-                                    palette.accent.copy(alpha = 0.6f)
-                                } else {
-                                    palette.hairlineStroke
-                                },
-                                shape = tileShape
+                            .fluentElevationBorder(
+                                shape = FluentShapes.Control,
+                                isDarkTheme = palette.isDark,
+                                accentHighlight = if (isAvailable) palette.accent else null
                             )
-                            .fluentStylusHover(shape = tileShape, enabled = isAvailable)
+                            .fluentStylusHover(shape = FluentShapes.Control, enabled = isAvailable)
                             .then(
                                 if (isAvailable) {
                                     Modifier.clickable { onSelectLetter(letter) }
@@ -586,7 +577,7 @@ private fun AlphabetJumpGridOverlay(
                                     Modifier
                                 }
                             )
-                            .padding(12.dp)
+                            .padding(10.dp)
                     ) {
                         Text(
                             text = letter,

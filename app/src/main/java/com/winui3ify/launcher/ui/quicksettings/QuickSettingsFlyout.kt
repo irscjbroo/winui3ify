@@ -1,17 +1,11 @@
 package com.winui3ify.launcher.ui.quicksettings
 
+import android.view.KeyEvent
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,32 +18,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryAlert
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryFull
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.BluetoothDisabled
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,9 +38,20 @@ import com.winui3ify.launcher.data.QuickSettingsState
 import com.winui3ify.launcher.data.RootStatus
 import com.winui3ify.launcher.data.SystemMetrics
 import com.winui3ify.launcher.ui.components.AcrylicSurface
+import com.winui3ify.launcher.ui.components.FluentIcon
+import com.winui3ify.launcher.ui.components.FluentIcons
+import com.winui3ify.launcher.ui.components.FluentStatefulIcon
+import com.winui3ify.launcher.ui.components.fluentElevationBorder
 import com.winui3ify.launcher.ui.components.fluentStylusHover
+import com.winui3ify.launcher.ui.components.rememberFluentHaptics
+import com.winui3ify.launcher.ui.theme.FluentMotion
+import com.winui3ify.launcher.ui.theme.FluentShapes
 import com.winui3ify.launcher.ui.theme.LocalFluentPalette
+import com.winui3ify.launcher.ui.theme.fluentFlyoutEnter
+import com.winui3ify.launcher.ui.theme.fluentFlyoutExit
+import com.winui3ify.launcher.ui.theme.tabularNums
 import com.winui3ify.launcher.viewmodel.LauncherViewModel
+import com.winui3ify.launcher.viewmodel.MediaControlState
 import java.util.Locale
 
 @Composable
@@ -68,37 +59,31 @@ fun QuickSettingsFlyout(
     visible: Boolean,
     state: QuickSettingsState,
     metrics: SystemMetrics,
+    mediaState: MediaControlState,
     onToggleWifi: () -> Unit,
     onToggleBluetooth: () -> Unit,
     onToggleDarkMode: () -> Unit,
     onRetryRoot: () -> Unit,
+    onMediaKey: (Int) -> Unit,
+    onVolumeChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it / 5 },
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ) + fadeIn(tween(140)) + scaleIn(
-            initialScale = 0.96f,
-            animationSpec = tween(150)
-        ),
-        exit = slideOutVertically(
-            targetOffsetY = { it / 6 },
-            animationSpec = tween(120)
-        ) + fadeOut(tween(100)),
+        enter = fluentFlyoutEnter(14.dp),
+        exit = fluentFlyoutExit(10.dp),
         modifier = modifier
     ) {
         QuickSettingsCard(
             state = state,
             metrics = metrics,
+            mediaState = mediaState,
             onToggleWifi = onToggleWifi,
             onToggleBluetooth = onToggleBluetooth,
             onToggleDarkMode = onToggleDarkMode,
-            onRetryRoot = onRetryRoot
+            onRetryRoot = onRetryRoot,
+            onMediaKey = onMediaKey,
+            onVolumeChange = onVolumeChange
         )
     }
 }
@@ -107,22 +92,27 @@ fun QuickSettingsFlyout(
 private fun QuickSettingsCard(
     state: QuickSettingsState,
     metrics: SystemMetrics,
+    mediaState: MediaControlState,
     onToggleWifi: () -> Unit,
     onToggleBluetooth: () -> Unit,
     onToggleDarkMode: () -> Unit,
-    onRetryRoot: () -> Unit
+    onRetryRoot: () -> Unit,
+    onMediaKey: (Int) -> Unit,
+    onVolumeChange: (Float) -> Unit
 ) {
     val palette = LocalFluentPalette.current
+    val haptics = rememberFluentHaptics()
     val hairlineDp = with(LocalDensity.current) { 1f.toDp() }
     val isRootGranted = state.rootStatus == RootStatus.GRANTED
 
     AcrylicSurface(
-        shape = RoundedCornerShape(14.dp),
+        shape = FluentShapes.Flyout,
         tintColor = palette.flyoutTint,
-        blurRadius = 30.dp,
+        blurRadius = 28.dp,
+        elevationShadow = 6.dp,
         modifier = Modifier
-            .widthIn(min = 290.dp, max = 360.dp)
-            .fillMaxWidth(0.92f)
+            .widthIn(min = 296.dp, max = 380.dp)
+            .fillMaxWidth(0.94f)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Header + Root Status Badge
@@ -131,7 +121,7 @@ private fun QuickSettingsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
             ) {
                 Text(
                     text = "Quick Settings",
@@ -141,11 +131,13 @@ private fun QuickSettingsCard(
 
                 RootStatusBadge(
                     status = state.rootStatus,
-                    onRetryClick = onRetryRoot
+                    onRetryClick = {
+                        haptics.contextClick()
+                        onRetryRoot()
+                    }
                 )
             }
 
-            // Graceful root-unavailable notice
             if (state.rootStatus == RootStatus.DENIED) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -153,20 +145,20 @@ private fun QuickSettingsCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(FluentShapes.Control)
                         .background(palette.statusDanger.copy(alpha = 0.14f))
-                        .border(
-                            width = hairlineDp,
-                            color = palette.statusDanger.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(8.dp)
+                        .fluentElevationBorder(
+                            shape = FluentShapes.Control,
+                            isDarkTheme = palette.isDark,
+                            accentHighlight = palette.statusDanger
                         )
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ErrorOutline,
+                    FluentIcon(
+                        iconRes = FluentIcons.ErrorCircleRegular,
                         contentDescription = null,
                         tint = palette.statusDanger,
-                        modifier = Modifier.size(16.dp)
+                        size = 16.dp
                     )
                     Text(
                         text = state.rootDetail,
@@ -177,7 +169,7 @@ private fun QuickSettingsCard(
                 }
             }
 
-            // Windows 11 3-across Quick Settings toggles powered by libsu
+            // 3-across Windows 11 Quick Settings toggle tiles (4dp inner controls + Regular↔Filled Fluent icons)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
@@ -187,45 +179,45 @@ private fun QuickSettingsCard(
                 QuickSettingTile(
                     label = "Wi-Fi",
                     statusText = formatToggleStatus(state.wifiEnabled, isRootGranted),
-                    icon = if (state.wifiEnabled == false) {
-                        Icons.Rounded.WifiOff
-                    } else {
-                        Icons.Rounded.Wifi
-                    },
+                    regularIconRes = if (state.wifiEnabled == false) FluentIcons.WifiOffRegular else FluentIcons.WifiRegular,
+                    filledIconRes = FluentIcons.WifiFilled,
                     isActive = state.wifiEnabled == true,
                     isBusy = state.busyToggle == LauncherViewModel.TOGGLE_WIFI,
                     enabled = isRootGranted,
-                    onClick = onToggleWifi,
+                    onClick = {
+                        haptics.contextClick()
+                        onToggleWifi()
+                    },
                     modifier = Modifier.weight(1f)
                 )
 
                 QuickSettingTile(
                     label = "Bluetooth",
                     statusText = formatToggleStatus(state.bluetoothEnabled, isRootGranted),
-                    icon = if (state.bluetoothEnabled == false) {
-                        Icons.Rounded.BluetoothDisabled
-                    } else {
-                        Icons.Rounded.Bluetooth
-                    },
+                    regularIconRes = if (state.bluetoothEnabled == false) FluentIcons.BluetoothDisabledRegular else FluentIcons.BluetoothRegular,
+                    filledIconRes = FluentIcons.BluetoothFilled,
                     isActive = state.bluetoothEnabled == true,
                     isBusy = state.busyToggle == LauncherViewModel.TOGGLE_BLUETOOTH,
                     enabled = isRootGranted,
-                    onClick = onToggleBluetooth,
+                    onClick = {
+                        haptics.contextClick()
+                        onToggleBluetooth()
+                    },
                     modifier = Modifier.weight(1f)
                 )
 
                 QuickSettingTile(
                     label = "Dark Mode",
                     statusText = formatToggleStatus(state.darkModeEnabled, isRootGranted),
-                    icon = if (state.darkModeEnabled == true) {
-                        Icons.Rounded.DarkMode
-                    } else {
-                        Icons.Rounded.LightMode
-                    },
+                    regularIconRes = FluentIcons.SunnyRegular,
+                    filledIconRes = FluentIcons.MoonFilled,
                     isActive = state.darkModeEnabled == true,
                     isBusy = state.busyToggle == LauncherViewModel.TOGGLE_DARK_MODE,
                     enabled = isRootGranted,
-                    onClick = onToggleDarkMode,
+                    onClick = {
+                        haptics.contextClick()
+                        onToggleDarkMode()
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -241,14 +233,29 @@ private fun QuickSettingsCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Fluent Media Controls Card (4dp nested radius + elevation border + official Fluent icons)
+            FluentMediaCard(
+                mediaState = mediaState,
+                onMediaKey = { code ->
+                    haptics.tick()
+                    onMediaKey(code)
+                },
+                onVolumeChange = onVolumeChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             HorizontalDivider(
                 thickness = hairlineDp,
                 color = palette.divider
             )
 
-            // Live Battery & CPU Info Footer Row
+            // Live Battery, CPU & RAM Info Footer Row (tabular numerals)
             LiveSystemInfoRow(
                 metrics = metrics,
                 isRootGranted = isRootGranted
@@ -258,13 +265,154 @@ private fun QuickSettingsCard(
 }
 
 @Composable
+private fun FluentMediaCard(
+    mediaState: MediaControlState,
+    onMediaKey: (Int) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalFluentPalette.current
+
+    Column(
+        modifier = modifier
+            .clip(FluentShapes.Control)
+            .background(palette.cardFill)
+            .fluentElevationBorder(FluentShapes.Control, palette.isDark)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                FluentStatefulIcon(
+                    regularRes = FluentIcons.MusicRegular,
+                    filledRes = FluentIcons.MusicFilled,
+                    isActive = mediaState.isPlaying,
+                    contentDescription = "Media",
+                    tint = if (mediaState.isPlaying) palette.accent else palette.textSecondary,
+                    size = 18.dp
+                )
+                Column {
+                    Text(
+                        text = "Media",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = mediaState.statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                MediaTransportButton(
+                    iconRes = FluentIcons.PreviousFilled,
+                    contentDescription = "Previous track",
+                    onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+                )
+                MediaTransportButton(
+                    iconRes = if (mediaState.isPlaying) FluentIcons.PauseFilled else FluentIcons.PlayFilled,
+                    contentDescription = if (mediaState.isPlaying) "Pause" else "Play",
+                    isPrimary = true,
+                    onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
+                )
+                MediaTransportButton(
+                    iconRes = FluentIcons.NextFilled,
+                    contentDescription = "Next track",
+                    onClick = { onMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            FluentIcon(
+                iconRes = if (mediaState.volumeFraction <= 0.01f) {
+                    FluentIcons.SpeakerOffRegular
+                } else {
+                    FluentIcons.SpeakerRegular
+                },
+                contentDescription = "Volume",
+                tint = palette.textSecondary,
+                size = 16.dp
+            )
+            Slider(
+                value = mediaState.volumeFraction,
+                onValueChange = onVolumeChange,
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.accent,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = palette.divider
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(26.dp)
+            )
+            Text(
+                text = "${(mediaState.volumeFraction * 100).toInt()}%",
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                color = palette.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaTransportButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    isPrimary: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = LocalFluentPalette.current
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(32.dp)
+            .clip(FluentShapes.Control)
+            .background(if (isPrimary) palette.accentSubtle else palette.cardFill)
+            .fluentElevationBorder(
+                shape = FluentShapes.Control,
+                isDarkTheme = palette.isDark,
+                accentHighlight = if (isPrimary) palette.accent else null
+            )
+            .fluentStylusHover(FluentShapes.Control)
+            .clickable(onClick = onClick)
+    ) {
+        FluentIcon(
+            iconRes = iconRes,
+            contentDescription = contentDescription,
+            tint = if (isPrimary) palette.accent else palette.textPrimary,
+            size = 15.dp
+        )
+    }
+}
+
+@Composable
 private fun RootStatusBadge(
     status: RootStatus,
     onRetryClick: () -> Unit
 ) {
     val palette = LocalFluentPalette.current
-    val shape = RoundedCornerShape(50)
-    val hairlineDp = with(LocalDensity.current) { 1f.toDp() }
 
     val (dotColor, text, canRetry) = when (status) {
         RootStatus.GRANTED -> Triple(palette.statusSuccess, "libsu Root", false)
@@ -276,19 +424,23 @@ private fun RootStatusBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
-            .clip(shape)
+            .clip(FluentShapes.Control)
             .background(dotColor.copy(alpha = 0.14f))
-            .border(hairlineDp, dotColor.copy(alpha = 0.4f), shape)
-            .fluentStylusHover(shape = shape, enabled = canRetry)
+            .fluentElevationBorder(
+                shape = FluentShapes.Control,
+                isDarkTheme = palette.isDark,
+                accentHighlight = dotColor
+            )
+            .fluentStylusHover(shape = FluentShapes.Control, enabled = canRetry)
             .then(
                 if (canRetry) Modifier.clickable(onClick = onRetryClick) else Modifier
             )
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(CircleShape)
                 .background(dotColor)
         )
         Text(
@@ -297,11 +449,11 @@ private fun RootStatusBadge(
             color = palette.textPrimary
         )
         if (canRetry) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
+            FluentIcon(
+                iconRes = FluentIcons.RefreshRegular,
                 contentDescription = "Retry root",
                 tint = palette.textPrimary,
-                modifier = Modifier.size(12.dp)
+                size = 12.dp
             )
         }
     }
@@ -311,7 +463,8 @@ private fun RootStatusBadge(
 private fun QuickSettingTile(
     label: String,
     statusText: String,
-    icon: ImageVector,
+    @DrawableRes regularIconRes: Int,
+    @DrawableRes filledIconRes: Int,
     isActive: Boolean,
     isBusy: Boolean,
     enabled: Boolean,
@@ -319,8 +472,6 @@ private fun QuickSettingTile(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalFluentPalette.current
-    val tileShape = RoundedCornerShape(8.dp)
-    val hairlineDp = with(LocalDensity.current) { 1f.toDp() }
 
     val containerColor by animateColorAsState(
         targetValue = when {
@@ -328,13 +479,19 @@ private fun QuickSettingTile(
             isActive -> palette.accent.copy(alpha = 0.45f)
             else -> palette.cardFill
         },
-        animationSpec = tween(160),
+        animationSpec = tween(
+            durationMillis = FluentMotion.STANDARD_DURATION_MS,
+            easing = FluentMotion.StandardEasing
+        ),
         label = "qsTileBg"
     )
 
     val iconTint by animateColorAsState(
         targetValue = if (isActive && enabled) palette.onAccent else palette.textPrimary,
-        animationSpec = tween(160),
+        animationSpec = tween(
+            durationMillis = FluentMotion.STANDARD_DURATION_MS,
+            easing = FluentMotion.StandardEasing
+        ),
         label = "qsTileIcon"
     )
 
@@ -346,19 +503,15 @@ private fun QuickSettingTile(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .clip(tileShape)
+                .height(48.dp)
+                .clip(FluentShapes.Control)
                 .background(containerColor)
-                .border(
-                    width = hairlineDp,
-                    color = if (isActive && enabled) {
-                        palette.accent
-                    } else {
-                        palette.hairlineStroke
-                    },
-                    shape = tileShape
+                .fluentElevationBorder(
+                    shape = FluentShapes.Control,
+                    isDarkTheme = palette.isDark,
+                    accentHighlight = if (isActive && enabled) palette.accent else null
                 )
-                .fluentStylusHover(shape = tileShape)
+                .fluentStylusHover(shape = FluentShapes.Control)
                 .clickable(onClick = onClick)
         ) {
             if (isBusy) {
@@ -368,20 +521,22 @@ private fun QuickSettingTile(
                     modifier = Modifier.size(18.dp)
                 )
             } else {
-                Icon(
-                    imageVector = icon,
+                FluentStatefulIcon(
+                    regularRes = regularIconRes,
+                    filledRes = filledIconRes,
+                    isActive = isActive,
                     contentDescription = label,
                     tint = if (enabled) iconTint else iconTint.copy(alpha = 0.65f),
-                    modifier = Modifier.size(20.dp)
+                    size = 20.dp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(5.dp))
 
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -403,31 +558,30 @@ private fun LiveSystemInfoRow(
 ) {
     val palette = LocalFluentPalette.current
 
-    val batteryIcon = when {
-        metrics.isCharging -> Icons.Rounded.BatteryChargingFull
-        metrics.batteryPercent >= 90 -> Icons.Rounded.BatteryFull
-        metrics.batteryPercent <= 15 -> Icons.Rounded.BatteryAlert
-        else -> Icons.Rounded.BatteryStd
+    val batteryIconRes = when {
+        metrics.isCharging -> FluentIcons.BatteryChargeFilled
+        metrics.batteryPercent >= 90 -> FluentIcons.BatteryFullFilled
+        metrics.batteryPercent <= 15 -> FluentIcons.BatteryWarningFilled
+        else -> FluentIcons.BatteryMidRegular
     }
 
     val batteryLabel = buildString {
         append("${metrics.batteryPercent}%")
-        if (metrics.isCharging) append(" ⚡")
         metrics.batteryTempC?.let { temp ->
             append(String.format(Locale.US, " • %.1f°C", temp))
         }
     }
 
-    val cpuLabel = buildString {
+    val cpuRamLabel = buildString {
         val usage = metrics.cpuUsagePercent
         val freq = metrics.cpuFreqMhz
         when {
-            usage != null && freq != null -> append("CPU $usage% • ${formatFreq(freq)}")
-            usage != null -> append("CPU $usage% • ${metrics.cpuCores}c")
-            freq != null -> append("CPU ${formatFreq(freq)} • ${metrics.cpuCores}c")
-            else -> append(
-                if (isRootGranted) "CPU sampling… (${metrics.cpuCores}c)" else "CPU ${metrics.cpuCores} cores"
-            )
+            usage != null -> append("CPU $usage%")
+            freq != null -> append(formatFreq(freq))
+            else -> append(if (isRootGranted) "CPU …" else "${metrics.cpuCores}c")
+        }
+        if (metrics.ramTotalMb > 0) {
+            append(" • RAM ${metrics.ramUsedPercent}%")
         }
     }
 
@@ -437,25 +591,25 @@ private fun LiveSystemInfoRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(palette.cardFill.copy(alpha = palette.cardFill.alpha * 0.45f))
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = batteryIcon,
+            FluentIcon(
+                iconRes = batteryIconRes,
                 contentDescription = "Battery",
                 tint = if (metrics.batteryPercent <= 15 && !metrics.isCharging) {
                     palette.statusDanger
                 } else {
                     palette.textPrimary
                 },
-                modifier = Modifier.size(16.dp)
+                size = 16.dp
             )
             Text(
                 text = batteryLabel,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNums(),
                 color = palette.textPrimary
             )
         }
@@ -466,15 +620,15 @@ private fun LiveSystemInfoRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Memory,
-                contentDescription = "CPU info",
+            FluentIcon(
+                iconRes = FluentIcons.CpuRegular,
+                contentDescription = "CPU and RAM info",
                 tint = palette.accent,
-                modifier = Modifier.size(15.dp)
+                size = 15.dp
             )
             Text(
-                text = cpuLabel,
-                style = MaterialTheme.typography.labelSmall,
+                text = cpuRamLabel,
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
                 color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

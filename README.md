@@ -1,19 +1,26 @@
 # WinUI3ify
 
-A 100% FOSS, root-powered Android launcher blending the iconic **Windows Phone 8.1 Mobile** layout with modern **WinUI 3 / Fluent 2** frosted Acrylic/Mica glass, iconography, and stylus-aware design, powered by Kotlin, Jetpack Compose, and [libsu](https://github.com/topjohnwu/libsu).
+A 100% FOSS, root-powered Android launcher blending the **Windows Phone 8.1 Mobile** layout with first-party **WinUI 3 / Fluent 2** visual craft—built with Kotlin, Jetpack Compose, [Haze](https://github.com/chrisbanes/haze), [Microsoft Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), [Selawik](https://github.com/microsoft/Selawik), and [libsu](https://github.com/topjohnwu/libsu).
 
 ## Features
 
-- **Windows Phone 8.1 Layout × WinUI 3 Glass**:
-  - **2-Page Horizontal Panorama**: Swipe smoothly between the **Start Screen Live Tile Mosaic** and the **Alphabetical All Apps** list (or tap Start / All Apps / Search in the floating WinUI 3 Command Bar).
-  - **6-Column Frosted Live Tile Grid**: Supports **Small (`1×1`)**, **Medium (`2×2`)**, and **Wide (`4×2`)** Acrylic/Mica tiles over your live Android wallpaper using Android `RenderEffect` blur and crisp `1px` translucent hairline strokes.
-  - **Built-in Hero Live Tiles**: Wide Clock + Live Battery/CPU Telemetry tile and Medium Root/Quick Status tile at the top of Start.
-  - **WP 8.1 Tile Edit Mode**: Long-press any pinned tile to cycle its size (`Small → Medium → Wide`), reorder it, or unpin it.
-  - **Alphabetical All Apps + A–Z Jump Grid**: Classic WP 8.1 frosted glass letter headers (`#`, `A`–`Z`) that open an interactive 4-column A–Z Jump Grid overlay, paired with a WinUI 3 search bar and one-tap Pin to Start.
-  - **Stylus Hover Support**: Responds to `MotionEvent.TOOL_TYPE_STYLUS` / `ACTION_HOVER_MOVE` (and Compose stylus/pointer hover) with subtle Fluent hover fills, illuminated borders, and radial Reveal glow across tiles, app rows, jump grid tiles, command bar icons, and Quick Settings controls.
-- **Root Quick Settings Flyout (`libsu`)**:
-  - Requests and maintains a root shell cleanly, failing gracefully with a status badge and Retry action when root is unavailable.
-  - Root-powered **Wi-Fi** (`svc wifi`), **Bluetooth** (`svc bluetooth`), and **Dark Mode** (`cmd uimode night`) toggles, plus a live **Battery & CPU** info row.
+- **True Backdrop Acrylic & Mica (Haze + Noise Grain)**:
+  - Real-time GPU backdrop blur (`dev.chrisbanes.haze:haze` + `haze-materials`) with tinted overlay and a procedural 2% monochrome noise grain on all floating overlays (Quick Settings, Notification Center, Fluent Settings, Tile Edit context bar, A–Z Jump Grid, and bottom Command Bar), paired with subtle tinted Mica on base Live Tiles and icon cards.
+  - **Transparency effects** toggle in Fluent Settings cleanly falls back to solid Fluent surface colors (`#202020` dark / `#F3F3F3` light).
+- **WinUI 3 Directional Specular Elevation Borders & Strict Fluent Geometry**:
+  - `1dp` vertical linear-gradient specular borders (`fluentElevationBorder`) across all Live Tiles, flyouts, cards, and buttons.
+  - Nested corner-radius hierarchy: `8dp` on floating flyouts and command bar, `4dp` on inner controls, and a configurable **Live Tile corner radius** slider (`0dp`–`16dp`, default `6dp`).
+  - Animated `3dp` Windows 11 active indicator pills on the bottom Command Bar.
+- **Official Microsoft Fluent Icons + Regular ↔ Filled State Transitions**:
+  - Powered 100% by `com.microsoft.design:fluent-system-icons` (zero Material icon dependencies), smoothly crossfading from Regular (outline) to Filled when active/enabled.
+- **Authentic Typography & Tabular Numerals**:
+  - Bundles Microsoft's open-source **Selawik** font family (`res/font`) with a **Custom Font (`.ttf`)** SAF file picker in Fluent Settings so you can load your own local Segoe UI Variable `.ttf`.
+  - Tabular numerals (`tnum`) on the live clock, battery percentage, and CPU/RAM telemetry.
+- **Windows Phone 8.1 Panorama + First-Party Motion, Stylus Reveal & Haptics**:
+  - 2-page `HorizontalPager` between the 6-column Live Tile Start Screen (Small `1×1`, Medium `2×2`, Wide `4×2` with long-press edit mode) and alphabetical All Apps with the A–Z Jump Grid.
+  - Fluent easing curves (`200ms` Fast-Out-Slow-In `14dp` slide-up entrances, `140ms` `CubicBezierEasing(1f, 0f, 1f, 1f)` dismissals), radial **Fluent Reveal** stylus hover halo (`ACTION_HOVER_MOVE`), and crisp Android `HapticFeedbackConstants` (`CLOCK_TICK` / `CONTEXT_CLICK`).
+- **Root Quick Settings, Media Card & Notification Center (`libsu`)**:
+  - Root-powered **Wi-Fi** (`svc wifi`), **Bluetooth** (`svc bluetooth`), and **Dark Mode** (`cmd uimode night`) toggles with graceful non-root fallback badge, plus a Fluent Media controls card, live Battery/CPU/RAM telemetry footer, and Notification Center flyout.
 
 ## Requirements
 

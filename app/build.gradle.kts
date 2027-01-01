@@ -13,7 +13,7 @@ android {
         minSdk = 34
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionName = "0.2.0-fluent"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -68,10 +68,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.libsu.core)
+    implementation(libs.haze)
+    implementation(libs.haze.materials)
+    implementation(libs.fluent.system.icons)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

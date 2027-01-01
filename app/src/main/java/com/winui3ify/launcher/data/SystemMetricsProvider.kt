@@ -1,5 +1,6 @@
 package com.winui3ify.launcher.data
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -15,8 +16,17 @@ data class SystemMetrics(
     val batteryTempC: Float? = null,
     val cpuUsagePercent: Int? = null,
     val cpuFreqMhz: Int? = null,
-    val cpuCores: Int = Runtime.getRuntime().availableProcessors()
-)
+    val cpuCores: Int = Runtime.getRuntime().availableProcessors(),
+    val ramUsedMb: Int = 0,
+    val ramTotalMb: Int = 0
+) {
+    val ramUsedPercent: Int
+        get() = if (ramTotalMb > 0) {
+            ((ramUsedMb.toFloat() / ramTotalMb.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+}
 
 class SystemMetricsProvider(
     private val context: Context,
@@ -54,6 +64,7 @@ class SystemMetricsProvider(
         val cpuUsagePercent = readCpuUsagePercent(isRootGranted)
         val cpuFreqMhz = readCpuFreqMhz(isRootGranted)
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val (ramUsedMb, ramTotalMb) = readRamUsageMb()
 
         SystemMetrics(
             batteryPercent = batteryPercent,
@@ -61,8 +72,21 @@ class SystemMetricsProvider(
             batteryTempC = batteryTempC,
             cpuUsagePercent = cpuUsagePercent,
             cpuFreqMhz = cpuFreqMhz,
-            cpuCores = cores
+            cpuCores = cores,
+            ramUsedMb = ramUsedMb,
+            ramTotalMb = ramTotalMb
         )
+    }
+
+    private fun readRamUsageMb(): Pair<Int, Int> {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return 0 to 0
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        val totalMb = (memInfo.totalMem / (1024L * 1024L)).toInt().coerceAtLeast(0)
+        val availMb = (memInfo.availMem / (1024L * 1024L)).toInt().coerceAtLeast(0)
+        val usedMb = (totalMb - availMb).coerceAtLeast(0)
+        return usedMb to totalMb
     }
 
     private suspend fun readCpuUsagePercent(isRootGranted: Boolean): Int? {

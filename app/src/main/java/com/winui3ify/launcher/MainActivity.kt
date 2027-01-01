@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.winui3ify.launcher.ui.LauncherScreen
 import com.winui3ify.launcher.ui.components.LocalStylusHoverSnapshot
 import com.winui3ify.launcher.ui.components.StylusHoverSnapshot
@@ -46,7 +47,9 @@ class MainActivity : ComponentActivity() {
         registerPackageChangeReceiver()
 
         setContent {
-            WinUI3ifyTheme {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            WinUI3ifyTheme(fluentSettings = uiState.fluentSettings) {
                 CompositionLocalProvider(
                     LocalStylusHoverSnapshot provides stylusHoverSnapshot
                 ) {
@@ -61,7 +64,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Pressing Home returns to Page 0 (Start Screen) and dismisses overlays/edit mode
         viewModel.closeAllOverlays()
         homeReturnNonce++
     }

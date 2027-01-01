@@ -1,6 +1,10 @@
 package com.winui3ify.launcher.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -11,9 +15,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -22,10 +28,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.winui3ify.launcher.ui.allapps.AllAppsPage
+import com.winui3ify.launcher.ui.allapps.AlphabetJumpGridOverlay
+import com.winui3ify.launcher.ui.components.LocalHazeState
 import com.winui3ify.launcher.ui.components.WinUI3CommandBar
+import com.winui3ify.launcher.ui.components.rememberFluentHaptics
+import com.winui3ify.launcher.ui.notifications.NotificationCenterFlyout
 import com.winui3ify.launcher.ui.quicksettings.QuickSettingsFlyout
+import com.winui3ify.launcher.ui.settings.FluentSettingsFlyout
 import com.winui3ify.launcher.ui.startscreen.StartScreenPage
+import com.winui3ify.launcher.ui.startscreen.TileEditContextBar
+import com.winui3ify.launcher.ui.theme.LocalFluentPalette
+import com.winui3ify.launcher.ui.theme.fluentFlyoutEnter
+import com.winui3ify.launcher.ui.theme.fluentFlyoutExit
+import com.winui3ify.launcher.viewmodel.ActiveFlyout
 import com.winui3ify.launcher.viewmodel.LauncherViewModel
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -35,11 +53,43 @@ fun LauncherScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val palette = LocalFluentPalette.current
+    val haptics = rememberFluentHaptics()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val coroutineScope = rememberCoroutineScope()
-    var focusSearchNonce by remember { mutableIntStateOf(0) }
 
-    // Pressing Home returns cleanly to the WP 8.1 Start Screen and closes overlays
+    var focusSearchNonce by remember { mutableIntStateOf(0) }
+    var jumpToLetterEvent by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var jumpNonce by remember { mutableIntStateOf(0) }
+
+    val hazeState = rememberHazeState(blurEnabled = uiState.fluentSettings.transparencyEnabled)
+
+    // System SAF picker for user-supplied local .ttf fonts (e.g., Segoe UI Variable)
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importCustomFont(uri)
+        }
+    }
+
+    val selectedEditTile = remember(uiState.pinnedTiles, uiState.selectedEditTileKey) {
+        uiState.pinnedTiles.firstOrNull { it.app.componentKey == uiState.selectedEditTileKey }
+    }
+
+    val availableJumpLetters = remember(uiState.allApps, uiState.searchQuery) {
+        val trimmed = uiState.searchQuery.trim()
+        val matching = if (trimmed.isEmpty()) {
+            uiState.allApps
+        } else {
+            uiState.allApps.filter { app ->
+                app.label.contains(trimmed, ignoreCase = true) ||
+                    app.packageName.contains(trimmed, ignoreCase = true)
+            }
+        }
+        matching.map { it.sectionHeader }.toSet()
+    }
+
     LaunchedEffect(homeReturnNonce) {
         if (homeReturnNonce > 0) {
             viewModel.closeAllOverlays()
@@ -50,7 +100,6 @@ fun LauncherScreen(
         }
     }
 
-    // Clear tile edit mode when swiping over to All Apps
     LaunchedEffect(pagerState.currentPage) {
         if (pagerState.currentPage != 0) {
             viewModel.clearEditTile()
@@ -59,13 +108,14 @@ fun LauncherScreen(
         }
     }
 
-    val hasActiveOverlay = uiState.isQuickSettingsOpen ||
+    val hasActiveFlyout = uiState.activeFlyout != ActiveFlyout.NONE
+    val hasActiveOverlay = hasActiveFlyout ||
         uiState.isJumpListOpen ||
         uiState.selectedEditTileKey != null
 
     BackHandler(enabled = hasActiveOverlay || pagerState.currentPage != 0) {
         when {
-            uiState.isQuickSettingsOpen -> viewModel.closeAllOverlays()
+            hasActiveFlyout -> viewModel.closeAllOverlays()
             uiState.isJumpListOpen -> viewModel.setJumpListOpen(false)
             uiState.selectedEditTileKey != null -> viewModel.clearEditTile()
             pagerState.currentPage != 0 -> {
@@ -75,108 +125,230 @@ fun LauncherScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Two-page Windows Phone 8.1 horizontal panorama:
-        // Page 0: 6-column WinUI 3 Frosted Glass Live Tile Start Screen
-        // Page 1: Alphabetical All Apps list with A-Z Jump Grid & WinUI 3 Search
-        HorizontalPager(
-            state = pagerState,
-            userScrollEnabled = !uiState.isJumpListOpen && !uiState.isQuickSettingsOpen,
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-        ) { page ->
-            when (page) {
-                0 -> StartScreenPage(
-                    pinnedTiles = uiState.pinnedTiles,
-                    selectedEditTileKey = uiState.selectedEditTileKey,
-                    quickSettings = uiState.quickSettings,
-                    systemMetrics = uiState.systemMetrics,
-                    onAppClick = viewModel::launchApp,
-                    onSelectEditTile = viewModel::selectEditTile,
-                    onCycleTileSize = viewModel::cycleTileSize,
-                    onMoveTile = viewModel::moveTile,
-                    onUnpinApp = viewModel::togglePin,
-                    onOpenQuickSettings = viewModel::openQuickSettings,
-                    onOpenAllApps = {
-                        viewModel.clearEditTile()
-                        coroutineScope.launch { pagerState.animateScrollToPage(1) }
-                    }
-                )
-
-                else -> AllAppsPage(
-                    allApps = uiState.allApps,
-                    pinnedKeys = uiState.pinnedKeys,
-                    searchQuery = uiState.searchQuery,
-                    isLoadingApps = uiState.isLoadingApps,
-                    isJumpListOpen = uiState.isJumpListOpen,
-                    focusSearchNonce = focusSearchNonce,
-                    onSearchQueryChange = viewModel::updateSearchQuery,
-                    onAppClick = viewModel::launchApp,
-                    onTogglePin = viewModel::togglePin,
-                    onRefreshApps = viewModel::refreshInstalledApps,
-                    onSetJumpListOpen = viewModel::setJumpListOpen,
-                    onBackToStart = {
-                        viewModel.updateSearchQuery("")
-                        coroutineScope.launch { pagerState.animateScrollToPage(0) }
-                    }
-                )
-            }
-        }
-
-        // Scrim behind Quick Settings flyout so tapping outside dismisses it cleanly
-        if (uiState.isQuickSettingsOpen) {
+    CompositionLocalProvider(LocalHazeState provides hazeState) {
+        Box(modifier = modifier.fillMaxSize()) {
+            // Haze backdrop source: subtle Mica wallpaper tint + live scrolling 2-page WP 8.1 panorama.
+            // Every floating Acrylic overlay below blurs this layer in real time via Haze.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { viewModel.closeAllOverlays() }
+                    .hazeSource(state = hazeState)
+                    .background(
+                        if (uiState.fluentSettings.transparencyEnabled) {
+                            palette.micaBackdropTint
+                        } else {
+                            palette.solidSurface.copy(alpha = 0.88f)
+                        }
                     )
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !uiState.isJumpListOpen && !hasActiveFlyout,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                ) { page ->
+                    when (page) {
+                        0 -> StartScreenPage(
+                            pinnedTiles = uiState.pinnedTiles,
+                            selectedEditTileKey = uiState.selectedEditTileKey,
+                            quickSettings = uiState.quickSettings,
+                            systemMetrics = uiState.systemMetrics,
+                            onAppClick = viewModel::launchApp,
+                            onSelectEditTile = viewModel::selectEditTile,
+                            onCycleTileSize = viewModel::cycleTileSize,
+                            onUnpinApp = viewModel::togglePin,
+                            onOpenQuickSettings = viewModel::openQuickSettings,
+                            onOpenAllApps = {
+                                viewModel.clearEditTile()
+                                coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                            }
+                        )
+
+                        else -> AllAppsPage(
+                            allApps = uiState.allApps,
+                            pinnedKeys = uiState.pinnedKeys,
+                            searchQuery = uiState.searchQuery,
+                            isLoadingApps = uiState.isLoadingApps,
+                            focusSearchNonce = focusSearchNonce,
+                            jumpToLetterEvent = jumpToLetterEvent,
+                            onSearchQueryChange = viewModel::updateSearchQuery,
+                            onAppClick = viewModel::launchApp,
+                            onTogglePin = viewModel::togglePin,
+                            onRefreshApps = viewModel::refreshInstalledApps,
+                            onOpenJumpList = { viewModel.setJumpListOpen(true) },
+                            onBackToStart = {
+                                viewModel.updateSearchQuery("")
+                                coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Floating Acrylic Tile Edit Context Bar above Haze source (blurs live Start tiles)
+            AnimatedVisibility(
+                visible = selectedEditTile != null && pagerState.currentPage == 0,
+                enter = fluentFlyoutEnter((-10).dp),
+                exit = fluentFlyoutExit((-8).dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                if (selectedEditTile != null) {
+                    TileEditContextBar(
+                        tile = selectedEditTile,
+                        onResize = {
+                            haptics.tick()
+                            viewModel.cycleTileSize(selectedEditTile.app.componentKey)
+                        },
+                        onMoveUp = {
+                            haptics.tick()
+                            viewModel.moveTile(selectedEditTile.app.componentKey, -1)
+                        },
+                        onMoveDown = {
+                            haptics.tick()
+                            viewModel.moveTile(selectedEditTile.app.componentKey, 1)
+                        },
+                        onUnpin = {
+                            haptics.contextClick()
+                            viewModel.togglePin(selectedEditTile.app)
+                        },
+                        onDone = {
+                            haptics.tick()
+                            viewModel.clearEditTile()
+                        }
+                    )
+                }
+            }
+
+            // Floating Acrylic A–Z Jump Grid Overlay above Haze source (blurs live All Apps list)
+            AnimatedVisibility(
+                visible = uiState.isJumpListOpen,
+                enter = fluentFlyoutEnter(14.dp),
+                exit = fluentFlyoutExit(10.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 76.dp)
+            ) {
+                AlphabetJumpGridOverlay(
+                    availableLetters = availableJumpLetters,
+                    onSelectLetter = { letter ->
+                        haptics.tick()
+                        viewModel.setJumpListOpen(false)
+                        jumpNonce++
+                        jumpToLetterEvent = letter to jumpNonce
+                    },
+                    onDismiss = {
+                        haptics.tick()
+                        viewModel.setJumpListOpen(false)
+                    }
+                )
+            }
+
+            // Tap-outside dismiss scrim for bottom floating flyouts
+            if (hasActiveFlyout) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { viewModel.closeAllOverlays() }
+                        )
+                )
+            }
+
+            // 1. Root Quick Settings + Media Card Flyout
+            QuickSettingsFlyout(
+                visible = uiState.activeFlyout == ActiveFlyout.QUICK_SETTINGS,
+                state = uiState.quickSettings,
+                metrics = uiState.systemMetrics,
+                mediaState = uiState.mediaState,
+                onToggleWifi = viewModel::toggleWifi,
+                onToggleBluetooth = viewModel::toggleBluetooth,
+                onToggleDarkMode = viewModel::toggleDarkMode,
+                onRetryRoot = viewModel::retryRootRequest,
+                onMediaKey = viewModel::sendMediaKey,
+                onVolumeChange = viewModel::setMediaVolume,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(bottom = 76.dp, start = 14.dp, end = 14.dp, top = 12.dp)
+            )
+
+            // 2. Notification Center Flyout
+            NotificationCenterFlyout(
+                visible = uiState.activeFlyout == ActiveFlyout.NOTIFICATIONS,
+                notifications = uiState.notifications,
+                onDismissItem = viewModel::dismissNotification,
+                onClearAll = viewModel::clearAllNotifications,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(bottom = 76.dp, start = 14.dp, end = 14.dp, top = 12.dp)
+            )
+
+            // 3. Fluent Settings Flyout (Transparency, Tile Radius, Custom .ttf Font)
+            FluentSettingsFlyout(
+                visible = uiState.activeFlyout == ActiveFlyout.SETTINGS,
+                settings = uiState.fluentSettings,
+                fontFeedbackMessage = uiState.fontFeedbackMessage,
+                onToggleTransparency = viewModel::setTransparencyEnabled,
+                onTileRadiusChange = viewModel::setLiveTileRadiusDp,
+                onPickCustomFont = {
+                    fontPickerLauncher.launch(
+                        arrayOf(
+                            "font/ttf",
+                            "font/otf",
+                            "application/x-font-ttf",
+                            "application/octet-stream",
+                            "*/*"
+                        )
+                    )
+                },
+                onResetCustomFont = viewModel::resetCustomFont,
+                onClose = viewModel::closeAllOverlays,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(bottom = 76.dp, start = 14.dp, end = 14.dp, top = 12.dp)
+            )
+
+            // Bottom Floating Acrylic Command Bar
+            WinUI3CommandBar(
+                currentPage = pagerState.currentPage,
+                activeFlyout = uiState.activeFlyout,
+                notificationCount = uiState.notifications.size,
+                quickSettings = uiState.quickSettings,
+                systemMetrics = uiState.systemMetrics,
+                onStartClick = {
+                    viewModel.closeAllOverlays()
+                    viewModel.updateSearchQuery("")
+                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                },
+                onAllAppsClick = {
+                    viewModel.closeAllOverlays()
+                    coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                },
+                onSearchClick = {
+                    viewModel.closeAllOverlays()
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(1)
+                        focusSearchNonce++
+                    }
+                },
+                onNotificationsClick = { viewModel.toggleFlyout(ActiveFlyout.NOTIFICATIONS) },
+                onSettingsClick = { viewModel.toggleFlyout(ActiveFlyout.SETTINGS) },
+                onQuickSettingsClick = { viewModel.toggleFlyout(ActiveFlyout.QUICK_SETTINGS) },
+                modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
-
-        // Root Quick Settings flyout anchored above the WinUI 3 floating command bar
-        QuickSettingsFlyout(
-            visible = uiState.isQuickSettingsOpen,
-            state = uiState.quickSettings,
-            metrics = uiState.systemMetrics,
-            onToggleWifi = viewModel::toggleWifi,
-            onToggleBluetooth = viewModel::toggleBluetooth,
-            onToggleDarkMode = viewModel::toggleDarkMode,
-            onRetryRoot = viewModel::retryRootRequest,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(bottom = 78.dp, start = 14.dp, end = 14.dp, top = 12.dp)
-        )
-
-        // Bottom WinUI 3 Frosted Acrylic Floating Command Bar
-        WinUI3CommandBar(
-            currentPage = pagerState.currentPage,
-            isQuickSettingsOpen = uiState.isQuickSettingsOpen,
-            quickSettings = uiState.quickSettings,
-            systemMetrics = uiState.systemMetrics,
-            onStartClick = {
-                viewModel.closeAllOverlays()
-                viewModel.updateSearchQuery("")
-                coroutineScope.launch { pagerState.animateScrollToPage(0) }
-            },
-            onAllAppsClick = {
-                viewModel.closeAllOverlays()
-                coroutineScope.launch { pagerState.animateScrollToPage(1) }
-            },
-            onSearchClick = {
-                viewModel.closeAllOverlays()
-                coroutineScope.launch {
-                    pagerState.animateScrollToPage(1)
-                    focusSearchNonce++
-                }
-            },
-            onQuickSettingsClick = viewModel::toggleQuickSettings,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
     }
 }
