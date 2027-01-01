@@ -7,21 +7,25 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.winui3ify.launcher.ui.LauncherScreen
 import com.winui3ify.launcher.ui.components.LocalStylusHoverSnapshot
 import com.winui3ify.launcher.ui.components.StylusHoverSnapshot
 import com.winui3ify.launcher.ui.theme.WinUI3ifyTheme
+import com.winui3ify.launcher.ui.theme.resolveIsDarkTheme
 import com.winui3ify.launcher.viewmodel.LauncherViewModel
 
 class MainActivity : ComponentActivity() {
@@ -48,14 +52,27 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val isDark = resolveIsDarkTheme(uiState.fluentSettings.themeMode)
 
-            WinUI3ifyTheme(fluentSettings = uiState.fluentSettings) {
+            LaunchedEffect(isDark) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+            }
+
+            WinUI3ifyTheme(
+                fluentSettings = uiState.fluentSettings,
+                darkTheme = isDark
+            ) {
                 CompositionLocalProvider(
                     LocalStylusHoverSnapshot provides stylusHoverSnapshot
                 ) {
                     LauncherScreen(
                         viewModel = viewModel,
-                        homeReturnNonce = homeReturnNonce
+                        homeReturnNonce = homeReturnNonce,
+                        onWallpaperBlurChange = ::applyHardwareWallpaperBlur,
+                        onPreviewWindowBrightness = ::applyWindowBrightnessPreview
                     )
                 }
             }
@@ -109,6 +126,28 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(packageChangeReceiver) }
         super.onDestroy()
+    }
+
+    private fun applyHardwareWallpaperBlur(radiusPx: Int) {
+        runCatching {
+            val params = window.attributes
+            if (radiusPx > 0) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                params.blurBehindRadius = radiusPx
+            } else {
+                params.blurBehindRadius = 0
+                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            }
+            window.attributes = params
+        }
+    }
+
+    private fun applyWindowBrightnessPreview(fraction: Float) {
+        runCatching {
+            val params = window.attributes
+            params.screenBrightness = fraction.coerceIn(0.05f, 1f)
+            window.attributes = params
+        }
     }
 
     private fun registerPackageChangeReceiver() {

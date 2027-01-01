@@ -91,7 +91,11 @@ object FluentIcons {
     val MusicRegular = FluentR.drawable.ic_fluent_music_note_2_24_regular
     val MusicFilled = FluentR.drawable.ic_fluent_music_note_2_24_filled
     val SpeakerRegular = FluentR.drawable.ic_fluent_speaker_2_24_regular
+    val SpeakerFilled = FluentR.drawable.ic_fluent_speaker_2_24_filled
     val SpeakerOffRegular = FluentR.drawable.ic_fluent_speaker_off_24_regular
+    val SpeakerOffFilled = FluentR.drawable.ic_fluent_speaker_off_24_filled
+    val BrightnessRegular = FluentR.drawable.ic_fluent_brightness_high_24_regular
+    val BrightnessFilled = FluentR.drawable.ic_fluent_brightness_high_24_filled
 
     val FontRegular = FluentR.drawable.ic_fluent_text_font_24_regular
     val FontFilled = FluentR.drawable.ic_fluent_text_font_24_filled

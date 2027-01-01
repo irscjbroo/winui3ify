@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -28,9 +27,9 @@ import com.winui3ify.launcher.ui.theme.LocalFluentPalette
 /**
  * WinUI 3 directional specular elevation border simulating top-down light.
  *
- * - Dark mode: crisp 1dp vertical gradient with a subtle specular white highlight along the
- *   top edge fading into softer translucent sides and bottom.
- * - Light mode: crisp 1dp hairline with a subtle darker resting shadow along the bottom edge.
+ * - Dark mode: crisp 1dp vertical gradient catching subtle white light on the top edge
+ *   (`rgba(255,255,255,0.16)`) fading down smoothly to `rgba(255,255,255,0.05)` along the bottom.
+ * - Light mode: crisp 1dp hairline (`rgba(0,0,0,0.06)`) with a subtle darker bottom edge (`0.15`).
  */
 fun Modifier.fluentElevationBorder(
     shape: Shape,
@@ -44,17 +43,17 @@ fun Modifier.fluentElevationBorder(
         accentHighlight != null -> listOf(
             accentHighlight.copy(alpha = 0.85f),
             accentHighlight.copy(alpha = 0.45f),
-            accentHighlight.copy(alpha = 0.30f)
+            accentHighlight.copy(alpha = 0.25f)
         )
         isDarkTheme -> listOf(
-            Color.White.copy(alpha = 0.24f),
+            Color.White.copy(alpha = 0.16f),
             Color.White.copy(alpha = 0.09f),
             Color.White.copy(alpha = 0.05f)
         )
         else -> listOf(
             Color.Black.copy(alpha = 0.06f),
             Color.Black.copy(alpha = 0.08f),
-            Color.Black.copy(alpha = 0.17f)
+            Color.Black.copy(alpha = 0.15f)
         )
     }
 

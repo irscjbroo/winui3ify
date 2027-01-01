@@ -8,9 +8,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    DARK("Dark"),
+    LIGHT("Light");
+
+    companion object {
+        fun fromNameOrDefault(name: String?): AppThemeMode {
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: SYSTEM
+        }
+    }
+}
+
 data class FluentSettingsState(
     val transparencyEnabled: Boolean = true,
     val liveTileRadiusDp: Float = DEFAULT_LIVE_TILE_RADIUS_DP,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val customFontName: String? = null,
     val customFontPath: String? = null
 ) {
@@ -36,6 +49,7 @@ class FluentPreferencesStore(private val context: Context) {
             FluentSettingsState.MIN_LIVE_TILE_RADIUS_DP,
             FluentSettingsState.MAX_LIVE_TILE_RADIUS_DP
         )
+        val themeMode = AppThemeMode.fromNameOrDefault(prefs.getString(KEY_THEME_MODE, null))
 
         val savedFontName = prefs.getString(KEY_CUSTOM_FONT_NAME, null)
         val fontFile = customFontFile
@@ -44,6 +58,7 @@ class FluentPreferencesStore(private val context: Context) {
         return FluentSettingsState(
             transparencyEnabled = transparency,
             liveTileRadiusDp = radius,
+            themeMode = themeMode,
             customFontName = if (hasValidFont) savedFontName else null,
             customFontPath = if (hasValidFont) fontFile.absolutePath else null
         )
@@ -63,6 +78,11 @@ class FluentPreferencesStore(private val context: Context) {
         return load()
     }
 
+    fun setThemeMode(mode: AppThemeMode): FluentSettingsState {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        return load()
+    }
+
     suspend fun importCustomFont(uri: Uri): Result<FluentSettingsState> = withContext(Dispatchers.IO) {
         runCatching {
             val tempFile = File(context.cacheDir, "font_candidate.ttf")
@@ -72,7 +92,6 @@ class FluentPreferencesStore(private val context: Context) {
                 }
             } ?: error("Unable to read selected font file")
 
-            // Validate the TTF/OTF file before replacing the active font
             val parsed = runCatching { Typeface.createFromFile(tempFile) }.getOrNull()
             if (parsed == null || parsed == Typeface.DEFAULT) {
                 tempFile.delete()
@@ -112,6 +131,7 @@ class FluentPreferencesStore(private val context: Context) {
         const val PREFS_NAME = "winui3ify_fluent_settings"
         const val KEY_TRANSPARENCY = "transparency_effects"
         const val KEY_TILE_RADIUS_DP = "live_tile_radius_dp"
+        const val KEY_THEME_MODE = "app_theme_mode"
         const val KEY_CUSTOM_FONT_NAME = "custom_font_name"
         const val CUSTOM_FONT_FILENAME = "custom_ui_font.ttf"
     }

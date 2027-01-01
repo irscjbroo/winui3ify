@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -76,6 +80,7 @@ fun StartScreenPage(
     selectedEditTileKey: String?,
     quickSettings: QuickSettingsState,
     systemMetrics: SystemMetrics,
+    liveSnippetsByPackage: Map<String, String>,
     onAppClick: (AppInfo) -> Unit,
     onSelectEditTile: (String?) -> Unit,
     onCycleTileSize: (String) -> Unit,
@@ -88,6 +93,7 @@ fun StartScreenPage(
     val settings = LocalFluentSettings.current
     val haptics = rememberFluentHaptics()
     val scrollState = rememberScrollState()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val tileItems = remember(pinnedTiles) {
         buildList {
@@ -107,17 +113,16 @@ fun StartScreenPage(
                 indication = null,
                 onClick = { onSelectEditTile(null) }
             )
+            .statusBarsPadding()
             .verticalScroll(scrollState)
-            // Classic WP 8.1 asymmetric right gutter hinting at All Apps on the right
+            // Classic WP 8.1 asymmetric right gutter + clear bottom clearance above docked command bar
             .padding(
                 start = 14.dp,
                 end = 18.dp,
                 top = if (selectedEditTileKey != null) 72.dp else 12.dp,
-                bottom = 106.dp
+                bottom = navBarBottom + 78.dp
             )
     ) {
-
-        // 6-column WP 8.1 Live Tile Mosaic rendered in tinted WinUI 3 Mica surfaces
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val unitSize = (maxWidth - TILE_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
             val totalHeight = if (packedGrid.totalRows > 0) {
@@ -205,6 +210,7 @@ fun StartScreenPage(
                                     tile = item.pinnedTile,
                                     shape = liveTileShape,
                                     isSelectedForEdit = isSelected,
+                                    liveNotificationSnippet = liveSnippetsByPackage[item.pinnedTile.app.packageName],
                                     onClick = {
                                         if (isEditModeActive) {
                                             haptics.tick()
@@ -237,7 +243,6 @@ fun StartScreenPage(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Signature Windows Phone 8.1 bottom-right "All apps →" button in WinUI 3 Mica
         Row(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
@@ -531,6 +536,7 @@ private fun AppLiveTileView(
     tile: PinnedTile,
     shape: androidx.compose.ui.graphics.Shape,
     isSelectedForEdit: Boolean,
+    liveNotificationSnippet: String?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onCycleSize: () -> Unit,
@@ -593,35 +599,61 @@ private fun AppLiveTileView(
                 }
 
                 TileSize.WIDE -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        AppIconImage(
-                            app = tile.app,
-                            size = 44.dp
-                        )
-                        Column(
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.weight(1f)
+                    if (!liveNotificationSnippet.isNullOrBlank()) {
+                        // Active Live Tile notification layout
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
+                            AppIconImage(
+                                app = tile.app,
+                                size = 44.dp
+                            )
+                            Column(
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = tile.app.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = liveNotificationSnippet,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        // Clean WP 8.1 × WinUI 3 Wide Tile: centered icon + bottom-left crisp label, no filler text
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            AppIconImage(
+                                app = tile.app,
+                                size = 46.dp,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(bottom = 12.dp)
+                            )
                             Text(
                                 text = tile.app.label,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = palette.textPrimary,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Hold to resize or unpin",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.BottomStart)
                             )
                         }
                     }
@@ -766,7 +798,7 @@ private fun EditBarIconButton(
         modifier = Modifier
             .size(34.dp)
             .clip(FluentShapes.Control)
-            .background(if (tintAccent) palette.accentSubtle else palette.cardFill)
+            .background(if (tintAccent) palette.accentSubtle else palette.inactiveTileFill)
             .fluentElevationBorder(
                 shape = FluentShapes.Control,
                 isDarkTheme = palette.isDark,

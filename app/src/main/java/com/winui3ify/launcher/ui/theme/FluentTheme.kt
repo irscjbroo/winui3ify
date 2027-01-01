@@ -20,18 +20,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.winui3ify.launcher.R
+import com.winui3ify.launcher.data.AppThemeMode
 import com.winui3ify.launcher.data.FluentSettingsState
 import java.io.File
 
 /**
  * Strict Microsoft Fluent 2 nested corner-radius hierarchy.
- * - Floating flyouts, dialogs, context menus, command bar: 8dp
- * - Inner controls (QS tiles, search input, toggles, sliders, list rows): 4dp
+ * - Floating flyouts, dialogs, context menus: 8dp
+ * - Windows 11 Search TextBox: 6dp
+ * - Inner controls (QS tiles, switches, list rows, cards): 4dp
  * - Live Tiles: user-configurable slider (default 6dp)
  */
 object FluentShapes {
     val Flyout = RoundedCornerShape(8.dp)
+    val DockedBar = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+    val SearchBox = RoundedCornerShape(6.dp)
     val Control = RoundedCornerShape(4.dp)
+    val PillSlider = RoundedCornerShape(50)
 
     fun liveTile(radiusDp: Float): RoundedCornerShape = RoundedCornerShape(radiusDp.dp)
 }
@@ -46,12 +51,16 @@ data class FluentPalette(
     val solidCardSurface: Color,
     val flyoutTint: Color,
     val dockTint: Color,
+    val footerSurface: Color,
+    val allAppsScrim: Color,
     val micaTileTint: Color,
     val micaTileAccentTint: Color,
     val micaBackdropTint: Color,
     val cardFill: Color,
     val cardFillActive: Color,
+    val inactiveTileFill: Color,
     val searchFill: Color,
+    val searchRestUnderline: Color,
     val hoverFill: Color,
     val hoverBorder: Color,
     val revealHaloSurface: Color,
@@ -66,59 +75,73 @@ data class FluentPalette(
     val statusDanger: Color
 )
 
+/**
+ * Microsoft WinUI 3 / Surface Duo 12L cool dark-slate Fluent palette.
+ */
 private val DarkFluentPalette = FluentPalette(
     isDark = true,
     accent = Color(0xFF60CDFF),
     accentSubtle = Color(0x3060CDFF),
-    onAccent = Color(0xFF001C2B),
-    solidSurface = Color(0xFF202020),
-    solidCardSurface = Color(0xFF2B2B2B),
-    flyoutTint = Color(0xBF202020),
-    dockTint = Color(0xBA1E1E1E),
-    micaTileTint = Color(0x94202020),
-    micaTileAccentTint = Color(0xA6132B40),
-    micaBackdropTint = Color(0x2814161B),
-    cardFill = Color(0x14FFFFFF),
-    cardFillActive = Color(0x24FFFFFF),
-    searchFill = Color(0x9E222222),
+    onAccent = Color(0xFF12161E),
+    solidSurface = Color(0xFF1C212B),
+    solidCardSurface = Color(0xFF2B313E),
+    flyoutTint = Color(0xD9202632),
+    dockTint = Color(0xCC1C212B),
+    footerSurface = Color(0xFF141820),
+    allAppsScrim = Color(0xC4171C26),
+    micaTileTint = Color(0xBD1C212B),
+    micaTileAccentTint = Color(0xCC14293F),
+    micaBackdropTint = Color(0x1E141822),
+    cardFill = Color(0xE62B313E),
+    cardFillActive = Color(0x2BFFFFFF),
+    inactiveTileFill = Color(0xFF2C3240),
+    searchFill = Color(0xE02B313E),
+    searchRestUnderline = Color(0x47FFFFFF),
     hoverFill = Color(0x1AFFFFFF),
-    hoverBorder = Color(0x3DFFFFFF),
+    hoverBorder = Color(0x38FFFFFF),
     revealHaloSurface = Color(0x2E60CDFF),
     revealHaloBorder = Color(0x99FFFFFF),
-    hairlineStroke = Color(0x24FFFFFF),
-    divider = Color(0x1AFFFFFF),
-    textPrimary = Color(0xFFF6F6F6),
-    textSecondary = Color(0xFFC2C6CC),
-    textTertiary = Color(0xFF8C929C),
+    hairlineStroke = Color(0x22FFFFFF),
+    divider = Color(0x1CFFFFFF),
+    textPrimary = Color(0xFFF6F8FC),
+    textSecondary = Color(0xFFBDC6D6),
+    textTertiary = Color(0xFF8893A6),
     statusSuccess = Color(0xFF6CCB5F),
     statusWarning = Color(0xFFFCE100),
     statusDanger = Color(0xFFFF99A4)
 )
 
+/**
+ * Crisp Windows 11 frosted Light Mode Fluent palette.
+ */
 private val LightFluentPalette = FluentPalette(
     isDark = false,
-    accent = Color(0xFF005FB8),
-    accentSubtle = Color(0x24005FB8),
+    accent = Color(0xFF0067C0),
+    accentSubtle = Color(0x220067C0),
     onAccent = Color(0xFFFFFFFF),
-    solidSurface = Color(0xFFF3F3F3),
+    solidSurface = Color(0xFFF3F5F9),
     solidCardSurface = Color(0xFFFFFFFF),
-    flyoutTint = Color(0xCCF3F3F3),
-    dockTint = Color(0xC7F3F3F3),
-    micaTileTint = Color(0xABF3F3F3),
-    micaTileAccentTint = Color(0xB8DCEBF9),
-    micaBackdropTint = Color(0x1AF3F3F3),
-    cardFill = Color(0xADFFFFFF),
-    cardFillActive = Color(0xE0FFFFFF),
-    searchFill = Color(0xC7FFFFFF),
-    hoverFill = Color(0x10000000),
+    flyoutTint = Color(0xDFF4F7FB),
+    dockTint = Color(0xD9F2F5FA),
+    footerSurface = Color(0xFFE7ECF3),
+    allAppsScrim = Color(0xD4F1F4F9),
+    micaTileTint = Color(0xC7F5F7FB),
+    micaTileAccentTint = Color(0xD4DCEBF9),
+    micaBackdropTint = Color(0x18EFF3F8),
+    cardFill = Color(0xEBFFFFFF),
+    cardFillActive = Color(0xF5FFFFFF),
+    inactiveTileFill = Color(0xFFE6EBF3),
+    searchFill = Color(0xF2FFFFFF),
+    searchRestUnderline = Color(0x42000000),
+    hoverFill = Color(0x0E000000),
     hoverBorder = Color(0x24000000),
-    revealHaloSurface = Color(0x22005FB8),
-    revealHaloBorder = Color(0x70005FB8),
-    hairlineStroke = Color(0x1C000000),
-    divider = Color(0x14000000),
-    textPrimary = Color(0xFF1A1A1A),
-    textSecondary = Color(0xFF545860),
-    textTertiary = Color(0xFF767B84),
+    revealHaloSurface = Color(0x220067C0),
+    revealHaloBorder = Color(0x700067C0),
+    hairlineStroke = Color(0x1A000000),
+    divider = Color(0x16000000),
+    textPrimary = Color(0xFF141820),
+    textSecondary = Color(0xFF4F5765),
+    textTertiary = Color(0xFF727B8C),
     statusSuccess = Color(0xFF0F7B0F),
     statusWarning = Color(0xFF9D5D00),
     statusDanger = Color(0xFFC42B1C)
@@ -187,13 +210,22 @@ fun buildFluentTypography(fontFamily: FontFamily): Typography = Typography(
     )
 )
 
-/** Apply tabular numerals (`tnum`) so live clock, battery, and CPU/RAM digits never jitter. */
+/** Apply tabular numerals (`tnum`) so live clock, battery, slider %, and CPU/RAM digits never jitter. */
 fun TextStyle.tabularNums(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+@Composable
+fun resolveIsDarkTheme(themeMode: AppThemeMode): Boolean {
+    return when (themeMode) {
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+    }
+}
 
 @Composable
 fun WinUI3ifyTheme(
     fluentSettings: FluentSettingsState = FluentSettingsState(),
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = resolveIsDarkTheme(fluentSettings.themeMode),
     content: @Composable () -> Unit
 ) {
     val fluentPalette = if (darkTheme) DarkFluentPalette else LightFluentPalette

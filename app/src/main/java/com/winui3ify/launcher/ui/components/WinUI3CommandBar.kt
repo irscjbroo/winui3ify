@@ -36,9 +36,11 @@ import com.winui3ify.launcher.ui.theme.tabularNums
 import com.winui3ify.launcher.viewmodel.ActiveFlyout
 
 /**
- * Floating WinUI 3 Acrylic Command Bar (8dp flyout container, 4dp inner controls) with
- * real-time Haze backdrop blur, official Microsoft Fluent icons with Regular↔Filled transitions,
- * and animated 3dp Windows 11 active indicator pills.
+ * Docked WinUI 3 frosted Acrylic bottom command bar.
+ *
+ * Extends its frosted Acrylic backdrop seamlessly into Android's bottom navigation bar inset
+ * so scrolling tiles and All Apps rows never peek out beneath the gesture pill, while centering
+ * the interactive Fluent controls cleanly above the gesture bar.
  */
 @Composable
 fun WinUI3CommandBar(
@@ -58,33 +60,31 @@ fun WinUI3CommandBar(
     val palette = LocalFluentPalette.current
     val haptics = rememberFluentHaptics()
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+    AcrylicSurface(
+        shape = FluentShapes.DockedBar,
+        tintColor = palette.dockTint,
+        blurRadius = 28.dp,
+        elevationShadow = 4.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
-        AcrylicSurface(
-            shape = FluentShapes.Flyout,
-            tintColor = palette.dockTint,
-            blurRadius = 28.dp,
-            elevationShadow = 6.dp,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .widthIn(max = 500.dp)
                 .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
+                    .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .height(54.dp)
-                    .padding(horizontal = 6.dp)
+                    .height(50.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     StartDockButton(
                         isSelected = currentPage == 0 && activeFlyout == ActiveFlyout.NONE,

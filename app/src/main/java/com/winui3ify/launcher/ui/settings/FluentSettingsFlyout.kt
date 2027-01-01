@@ -1,6 +1,8 @@
 package com.winui3ify.launcher.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.winui3ify.launcher.data.AppThemeMode
 import com.winui3ify.launcher.data.FluentSettingsState
 import com.winui3ify.launcher.ui.components.AcrylicSurface
 import com.winui3ify.launcher.ui.components.FluentIcon
@@ -40,6 +43,7 @@ import com.winui3ify.launcher.ui.components.FluentStatefulIcon
 import com.winui3ify.launcher.ui.components.fluentElevationBorder
 import com.winui3ify.launcher.ui.components.fluentStylusHover
 import com.winui3ify.launcher.ui.components.rememberFluentHaptics
+import com.winui3ify.launcher.ui.theme.FluentMotion
 import com.winui3ify.launcher.ui.theme.FluentShapes
 import com.winui3ify.launcher.ui.theme.LocalFluentPalette
 import com.winui3ify.launcher.ui.theme.fluentFlyoutEnter
@@ -52,6 +56,7 @@ fun FluentSettingsFlyout(
     visible: Boolean,
     settings: FluentSettingsState,
     fontFeedbackMessage: String?,
+    onThemeModeChange: (AppThemeMode) -> Unit,
     onToggleTransparency: (Boolean) -> Unit,
     onTileRadiusChange: (Float) -> Unit,
     onPickCustomFont: () -> Unit,
@@ -68,6 +73,7 @@ fun FluentSettingsFlyout(
         FluentSettingsCard(
             settings = settings,
             fontFeedbackMessage = fontFeedbackMessage,
+            onThemeModeChange = onThemeModeChange,
             onToggleTransparency = onToggleTransparency,
             onTileRadiusChange = onTileRadiusChange,
             onPickCustomFont = onPickCustomFont,
@@ -81,6 +87,7 @@ fun FluentSettingsFlyout(
 private fun FluentSettingsCard(
     settings: FluentSettingsState,
     fontFeedbackMessage: String?,
+    onThemeModeChange: (AppThemeMode) -> Unit,
     onToggleTransparency: (Boolean) -> Unit,
     onTileRadiusChange: (Float) -> Unit,
     onPickCustomFont: () -> Unit,
@@ -99,10 +106,9 @@ private fun FluentSettingsCard(
         elevationShadow = 6.dp,
         modifier = Modifier
             .widthIn(min = 296.dp, max = 390.dp)
-            .fillMaxWidth(0.94f)
+            .fillMaxWidth(0.95f)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -155,7 +161,90 @@ private fun FluentSettingsCard(
                     .fillMaxWidth()
                     .padding(14.dp)
             ) {
-                // 1. Transparency Effects (Haze Acrylic/Mica vs solid #202020 / #F3F3F3 fallback)
+                // 1. Light / Dark / System Theme Switcher
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(FluentShapes.Control)
+                        .background(palette.cardFill)
+                        .fluentElevationBorder(FluentShapes.Control, palette.isDark)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FluentStatefulIcon(
+                            regularRes = FluentIcons.SunnyRegular,
+                            filledRes = FluentIcons.MoonFilled,
+                            isActive = palette.isDark,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            size = 17.dp
+                        )
+                        Text(
+                            text = "App theme",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            val isSelected = settings.themeMode == mode
+                            val segBg by animateColorAsState(
+                                targetValue = if (isSelected) palette.accent else palette.inactiveTileFill,
+                                animationSpec = tween(
+                                    durationMillis = FluentMotion.STANDARD_DURATION_MS,
+                                    easing = FluentMotion.StandardEasing
+                                ),
+                                label = "themeSegBg_${mode.name}"
+                            )
+                            val segText by animateColorAsState(
+                                targetValue = if (isSelected) palette.onAccent else palette.textPrimary,
+                                animationSpec = tween(
+                                    durationMillis = FluentMotion.STANDARD_DURATION_MS,
+                                    easing = FluentMotion.StandardEasing
+                                ),
+                                label = "themeSegText_${mode.name}"
+                            )
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(FluentShapes.Control)
+                                    .background(segBg)
+                                    .fluentElevationBorder(
+                                        shape = FluentShapes.Control,
+                                        isDarkTheme = palette.isDark,
+                                        accentHighlight = if (isSelected) palette.accent else null
+                                    )
+                                    .fluentStylusHover(FluentShapes.Control)
+                                    .clickable {
+                                        haptics.tick()
+                                        onThemeModeChange(mode)
+                                    }
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = segText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. Transparency Effects toggle
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -212,13 +301,13 @@ private fun FluentSettingsCard(
                             checkedThumbColor = palette.onAccent,
                             checkedTrackColor = palette.accent,
                             uncheckedThumbColor = palette.textSecondary,
-                            uncheckedTrackColor = palette.cardFill,
+                            uncheckedTrackColor = palette.inactiveTileFill,
                             uncheckedBorderColor = palette.hairlineStroke
                         )
                     )
                 }
 
-                // 2. Live Tile Corner Radius Slider (0dp sharp WP8.1 -> 16dp soft Fluent, default 6dp)
+                // 3. Live Tile Corner Radius Slider (0dp sharp WP8.1 -> 16dp soft Fluent, default 6dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -288,7 +377,7 @@ private fun FluentSettingsCard(
                     }
                 }
 
-                // 3. Custom Font (.ttf) Picker (Defaults to bundled Microsoft Selawik)
+                // 4. Custom Font (.ttf) Picker
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -374,7 +463,7 @@ private fun FluentSettingsCard(
                                 modifier = Modifier
                                     .height(34.dp)
                                     .clip(FluentShapes.Control)
-                                    .background(palette.cardFill)
+                                    .background(palette.inactiveTileFill)
                                     .fluentElevationBorder(FluentShapes.Control, palette.isDark)
                                     .fluentStylusHover(FluentShapes.Control)
                                     .clickable {

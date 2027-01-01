@@ -50,6 +50,8 @@ import kotlinx.coroutines.launch
 fun LauncherScreen(
     viewModel: LauncherViewModel,
     homeReturnNonce: Int,
+    onWallpaperBlurChange: (Int) -> Unit,
+    onPreviewWindowBrightness: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -64,7 +66,6 @@ fun LauncherScreen(
 
     val hazeState = rememberHazeState(blurEnabled = uiState.fluentSettings.transparencyEnabled)
 
-    // System SAF picker for user-supplied local .ttf fonts (e.g., Segoe UI Variable)
     val fontPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -75,6 +76,12 @@ fun LauncherScreen(
 
     val selectedEditTile = remember(uiState.pinnedTiles, uiState.selectedEditTileKey) {
         uiState.pinnedTiles.firstOrNull { it.app.componentKey == uiState.selectedEditTileKey }
+    }
+
+    val liveSnippetsByPackage = remember(uiState.notifications) {
+        uiState.notifications
+            .filter { !it.packageName.isNullOrBlank() }
+            .associate { it.packageName!! to it.title }
     }
 
     val availableJumpLetters = remember(uiState.allApps, uiState.searchQuery) {
@@ -88,6 +95,22 @@ fun LauncherScreen(
             }
         }
         matching.map { it.sectionHeader }.toSet()
+    }
+
+    val hasActiveFlyout = uiState.activeFlyout != ActiveFlyout.NONE
+    val hasActiveOverlay = hasActiveFlyout ||
+        uiState.isJumpListOpen ||
+        uiState.selectedEditTileKey != null
+
+    // Hardware SurfaceFlinger real-time wallpaper blur behind All Apps & active flyouts
+    val targetWallpaperBlurPx = when {
+        !uiState.fluentSettings.transparencyEnabled -> 0
+        hasActiveFlyout || uiState.isJumpListOpen -> 44
+        pagerState.currentPage == 1 -> 36
+        else -> 0
+    }
+    LaunchedEffect(targetWallpaperBlurPx) {
+        onWallpaperBlurChange(targetWallpaperBlurPx)
     }
 
     LaunchedEffect(homeReturnNonce) {
@@ -108,11 +131,6 @@ fun LauncherScreen(
         }
     }
 
-    val hasActiveFlyout = uiState.activeFlyout != ActiveFlyout.NONE
-    val hasActiveOverlay = hasActiveFlyout ||
-        uiState.isJumpListOpen ||
-        uiState.selectedEditTileKey != null
-
     BackHandler(enabled = hasActiveOverlay || pagerState.currentPage != 0) {
         when {
             hasActiveFlyout -> viewModel.closeAllOverlays()
@@ -127,7 +145,7 @@ fun LauncherScreen(
 
     CompositionLocalProvider(LocalHazeState provides hazeState) {
         Box(modifier = modifier.fillMaxSize()) {
-            // Haze backdrop source: subtle Mica wallpaper tint + live scrolling 2-page WP 8.1 panorama.
+            // Haze backdrop source: live scrolling 2-page WP 8.1 panorama over the wallpaper.
             // Every floating Acrylic overlay below blurs this layer in real time via Haze.
             Box(
                 modifier = Modifier
@@ -137,16 +155,14 @@ fun LauncherScreen(
                         if (uiState.fluentSettings.transparencyEnabled) {
                             palette.micaBackdropTint
                         } else {
-                            palette.solidSurface.copy(alpha = 0.88f)
+                            palette.solidSurface.copy(alpha = 0.90f)
                         }
                     )
             ) {
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = !uiState.isJumpListOpen && !hasActiveFlyout,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
+                    modifier = Modifier.fillMaxSize()
                 ) { page ->
                     when (page) {
                         0 -> StartScreenPage(
@@ -154,6 +170,7 @@ fun LauncherScreen(
                             selectedEditTileKey = uiState.selectedEditTileKey,
                             quickSettings = uiState.quickSettings,
                             systemMetrics = uiState.systemMetrics,
+                            liveSnippetsByPackage = liveSnippetsByPackage,
                             onAppClick = viewModel::launchApp,
                             onSelectEditTile = viewModel::selectEditTile,
                             onCycleTileSize = viewModel::cycleTileSize,
@@ -186,7 +203,7 @@ fun LauncherScreen(
                 }
             }
 
-            // Floating Acrylic Tile Edit Context Bar above Haze source (blurs live Start tiles)
+            // Floating Acrylic Tile Edit Context Bar above Haze source
             AnimatedVisibility(
                 visible = selectedEditTile != null && pagerState.currentPage == 0,
                 enter = fluentFlyoutEnter((-10).dp),
@@ -223,7 +240,7 @@ fun LauncherScreen(
                 }
             }
 
-            // Floating Acrylic A–Z Jump Grid Overlay above Haze source (blurs live All Apps list)
+            // Floating Acrylic A–Z Jump Grid Overlay above Haze source
             AnimatedVisibility(
                 visible = uiState.isJumpListOpen,
                 enter = fluentFlyoutEnter(14.dp),
@@ -232,7 +249,7 @@ fun LauncherScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 76.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 68.dp)
             ) {
                 AlphabetJumpGridOverlay(
                     availableLetters = availableJumpLetters,
@@ -249,7 +266,7 @@ fun LauncherScreen(
                 )
             }
 
-            // Tap-outside dismiss scrim for bottom floating flyouts
+            // Tap-outside dismiss scrim for floating flyouts
             if (hasActiveFlyout) {
                 Box(
                     modifier = Modifier
@@ -262,7 +279,7 @@ fun LauncherScreen(
                 )
             }
 
-            // 1. Root Quick Settings + Media Card Flyout
+            // 1. Surface Duo 12L × WinUI 3 Quick Settings Flyout
             QuickSettingsFlyout(
                 visible = uiState.activeFlyout == ActiveFlyout.QUICK_SETTINGS,
                 state = uiState.quickSettings,
@@ -272,13 +289,17 @@ fun LauncherScreen(
                 onToggleBluetooth = viewModel::toggleBluetooth,
                 onToggleDarkMode = viewModel::toggleDarkMode,
                 onRetryRoot = viewModel::retryRootRequest,
+                onBrightnessChange = { fraction ->
+                    onPreviewWindowBrightness(fraction)
+                    viewModel.setBrightness(fraction)
+                },
                 onMediaKey = viewModel::sendMediaKey,
                 onVolumeChange = viewModel::setMediaVolume,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(bottom = 76.dp, start = 14.dp, end = 14.dp, top = 12.dp)
+                    .padding(bottom = 66.dp, start = 12.dp, end = 12.dp, top = 12.dp)
             )
 
             // 2. Notification Center Flyout
@@ -291,14 +312,15 @@ fun LauncherScreen(
                     .align(Alignment.BottomCenter)
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(bottom = 76.dp, start = 14.dp, end = 14.dp, top = 12.dp)
+                    .padding(bottom = 66.dp, start = 12.dp, end = 12.dp, top = 12.dp)
             )
 
-            // 3. Fluent Settings Flyout (Transparency, Tile Radius, Custom .ttf Font)
+            // 3. Fluent Settings Flyout (Theme Mode, Transparency, Tile Radius, Custom .ttf Font)
             FluentSettingsFlyout(
                 visible = uiState.activeFlyout == ActiveFlyout.SETTINGS,
                 settings = uiState.fluentSettings,
                 fontFeedbackMessage = uiState.fontFeedbackMessage,
+                onThemeModeChange = viewModel::setThemeMode,
                 onToggleTransparency = viewModel::setTransparencyEnabled,
                 onTileRadiusChange = viewModel::setLiveTileRadiusDp,
                 onPickCustomFont = {
@@ -318,10 +340,10 @@ fun LauncherScreen(
                     .align(Alignment.BottomCenter)
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(bottom = 76.dp, start = 14.dp, end = 14.dp, top = 12.dp)
+                    .padding(bottom = 66.dp, start = 12.dp, end = 12.dp, top = 12.dp)
             )
 
-            // Bottom Floating Acrylic Command Bar
+            // Docked bottom WinUI 3 Acrylic Command Bar extending into gesture bar inset
             WinUI3CommandBar(
                 currentPage = pagerState.currentPage,
                 activeFlyout = uiState.activeFlyout,

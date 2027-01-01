@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.winui3ify.launcher.data.AppInfo
 import com.winui3ify.launcher.data.AppRepository
+import com.winui3ify.launcher.data.AppThemeMode
 import com.winui3ify.launcher.data.FluentPreferencesStore
 import com.winui3ify.launcher.data.FluentSettingsState
 import com.winui3ify.launcher.data.PinnedAppsStore
@@ -45,6 +46,7 @@ data class LauncherNotification(
     val title: String,
     val body: String,
     val timestampLabel: String,
+    val packageName: String? = null,
     val isAccent: Boolean = false
 )
 
@@ -89,6 +91,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     private var metricsPollingJob: Job? = null
+    private var brightnessCommitJob: Job? = null
 
     init {
         refreshInstalledApps()
@@ -211,6 +214,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(fluentSettings = updated) }
     }
 
+    fun setThemeMode(mode: AppThemeMode) {
+        val updated = fluentPreferencesStore.setThemeMode(mode)
+        _uiState.update { it.copy(fluentSettings = updated) }
+    }
+
     fun importCustomFont(uri: Uri) {
         viewModelScope.launch {
             val result = fluentPreferencesStore.importCustomFont(uri)
@@ -253,7 +261,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(notifications = emptyList()) }
     }
 
-    // --- Media Card ---
+    // --- Media & Brightness Sliders ---
+
+    fun setBrightness(fraction: Float) {
+        val clamped = fraction.coerceIn(0.05f, 1f)
+        _uiState.update {
+            it.copy(quickSettings = it.quickSettings.copy(brightnessFraction = clamped))
+        }
+        val isGranted = _uiState.value.quickSettings.rootStatus == RootStatus.GRANTED
+        brightnessCommitJob?.cancel()
+        brightnessCommitJob = viewModelScope.launch {
+            delay(45L)
+            rootShellManager.setSystemBrightness(clamped, isGranted)
+        }
+    }
 
     fun sendMediaKey(keyCode: Int) {
         val am = audioManager ?: return
@@ -269,9 +290,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setMediaVolume(fraction: Float) {
         val am = audioManager ?: return
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val target = (fraction.coerceIn(0f, 1f) * max).toInt()
+        val clamped = fraction.coerceIn(0f, 1f)
+        val target = (clamped * max).toInt()
         am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        refreshMediaState()
+        _uiState.update {
+            it.copy(mediaState = it.mediaState.copy(volumeFraction = clamped))
+        }
     }
 
     private fun refreshMediaState() {
@@ -358,6 +382,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val (status, detail) = rootShellManager.ensureRootShell(forceRetry = forceRetry)
             val isGranted = status == RootStatus.GRANTED
             val (wifi, bluetooth, darkMode) = rootShellManager.readToggleStates(isGranted)
+            val brightness = rootShellManager.readBrightnessFraction(isGranted)
 
             val timeLabel = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
             val initialNotifications = buildList {
@@ -376,7 +401,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         id = "fluent_tips",
                         appTitle = "Fluent Shell",
                         title = "WP 8.1 × WinUI 3 ready",
-                        body = "Hold any Start tile to resize or reorder. Open Fluent Settings to adjust corner radius, transparency, or load a custom .ttf font.",
+                        body = "Hold any Start tile to resize or reorder. Open Fluent Settings for Light/Dark mode, corner radius, transparency, or custom .ttf fonts.",
                         timestampLabel = timeLabel
                     )
                 )
@@ -390,6 +415,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         wifiEnabled = wifi,
                         bluetoothEnabled = bluetooth,
                         darkModeEnabled = darkMode,
+                        brightnessFraction = brightness,
                         lastError = null
                     ),
                     notifications = if (it.notifications.isEmpty()) initialNotifications else it.notifications
@@ -403,12 +429,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val isGranted = _uiState.value.quickSettings.rootStatus == RootStatus.GRANTED
             val (wifi, bluetooth, darkMode) = rootShellManager.readToggleStates(isGranted)
+            val brightness = rootShellManager.readBrightnessFraction(isGranted)
             _uiState.update {
                 it.copy(
                     quickSettings = it.quickSettings.copy(
                         wifiEnabled = wifi,
                         bluetoothEnabled = bluetooth,
-                        darkModeEnabled = darkMode
+                        darkModeEnabled = darkMode,
+                        brightnessFraction = brightness
                     )
                 )
             }
@@ -426,7 +454,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     quickSettings = it.quickSettings.copy(
-                        lastError = "Root access is required. Tap Retry to request superuser access."
+                        lastError = "Root access required — tap the status chip above to retry."
                     )
                 )
             }
@@ -485,6 +513,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     override fun onCleared() {
         metricsPollingJob?.cancel()
+        brightnessCommitJob?.cancel()
         super.onCleared()
     }
 

@@ -1,5 +1,7 @@
 package com.winui3ify.launcher.ui.allapps
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,12 +12,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -55,8 +61,10 @@ import com.winui3ify.launcher.ui.components.MicaSurface
 import com.winui3ify.launcher.ui.components.fluentElevationBorder
 import com.winui3ify.launcher.ui.components.fluentStylusHover
 import com.winui3ify.launcher.ui.components.rememberFluentHaptics
+import com.winui3ify.launcher.ui.theme.FluentMotion
 import com.winui3ify.launcher.ui.theme.FluentShapes
 import com.winui3ify.launcher.ui.theme.LocalFluentPalette
+import com.winui3ify.launcher.ui.theme.LocalFluentSettings
 
 private val JUMP_ALPHABET: List<String> = listOf("#") + ('A'..'Z').map { it.toString() }
 
@@ -89,9 +97,11 @@ fun AllAppsPage(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalFluentPalette.current
+    val settings = LocalFluentSettings.current
     val haptics = rememberFluentHaptics()
     val listState = rememberLazyListState()
     val searchFocusRequester = remember { FocusRequester() }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     LaunchedEffect(focusSearchNonce) {
         if (focusSearchNonce > 0) {
@@ -137,9 +147,15 @@ fun AllAppsPage(
         }
     }
 
+    // Soft full-height frosted cool-slate Mica/Acrylic scrim so labels stay effortlessly
+    // readable over any high-contrast wallpaper (solid fallback when Transparency is off)
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(
+                if (settings.transparencyEnabled) palette.allAppsScrim else palette.solidSurface
+            )
+            .statusBarsPadding()
             .padding(horizontal = 16.dp)
     ) {
         // WP 8.1 / Fluent display title
@@ -148,7 +164,7 @@ fun AllAppsPage(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 8.dp)
+                .padding(top = 12.dp, bottom = 10.dp)
         ) {
             Text(
                 text = "all apps",
@@ -165,7 +181,7 @@ fun AllAppsPage(
             )
         }
 
-        // Top control row (strict 4dp inner control radius)
+        // Top control row with Windows 11 6dp TextBox search bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -174,11 +190,11 @@ fun AllAppsPage(
                 .padding(bottom = 10.dp)
         ) {
             MicaSurface(
-                shape = FluentShapes.Control,
-                tintColor = palette.micaTileTint,
+                shape = FluentShapes.SearchBox,
+                tintColor = palette.cardFill,
                 modifier = Modifier
                     .size(40.dp)
-                    .fluentStylusHover(FluentShapes.Control)
+                    .fluentStylusHover(FluentShapes.SearchBox)
                     .clickable {
                         haptics.tick()
                         onBackToStart()
@@ -194,7 +210,7 @@ fun AllAppsPage(
                 }
             }
 
-            WinUI3SearchField(
+            Windows11SearchTextBox(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
                 focusRequester = searchFocusRequester,
@@ -202,11 +218,11 @@ fun AllAppsPage(
             )
 
             MicaSurface(
-                shape = FluentShapes.Control,
-                tintColor = palette.micaTileTint,
+                shape = FluentShapes.SearchBox,
+                tintColor = palette.cardFill,
                 modifier = Modifier
                     .size(40.dp)
-                    .fluentStylusHover(FluentShapes.Control)
+                    .fluentStylusHover(FluentShapes.SearchBox)
                     .clickable {
                         haptics.tick()
                         onRefreshApps()
@@ -252,8 +268,11 @@ fun AllAppsPage(
         } else {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                contentPadding = PaddingValues(
+                    top = 4.dp,
+                    bottom = navBarBottom + 78.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -274,7 +293,7 @@ fun AllAppsPage(
                         }
 
                         is AllAppsListEntry.AppRow -> {
-                            WP81FluentAppRow(
+                            FramelessFluentAppRow(
                                 app = entry.app,
                                 isPinned = entry.app.componentKey in pinnedKeys,
                                 onClick = { onAppClick(entry.app) },
@@ -291,8 +310,13 @@ fun AllAppsPage(
     }
 }
 
+/**
+ * Windows 11 TextBox search input: 6dp rounded corners, cool elevated slate fill,
+ * crisp 1dp subtle translucent bottom highlight at rest, and 2dp luminous Fluent cyan
+ * underline along the bottom edge when focused.
+ */
 @Composable
-private fun WinUI3SearchField(
+private fun Windows11SearchTextBox(
     query: String,
     onQueryChange: (String) -> Unit,
     focusRequester: FocusRequester,
@@ -301,81 +325,89 @@ private fun WinUI3SearchField(
     val palette = LocalFluentPalette.current
     var isFocused by remember { mutableStateOf(false) }
 
-    MicaSurface(
-        shape = FluentShapes.Control,
-        tintColor = palette.searchFill,
-        accentBorder = if (isFocused) palette.accent else null,
+    val underlineColor by animateColorAsState(
+        targetValue = if (isFocused) palette.accent else palette.searchRestUnderline,
+        animationSpec = tween(
+            durationMillis = FluentMotion.STANDARD_DURATION_MS,
+            easing = FluentMotion.StandardEasing
+        ),
+        label = "win11SearchUnderline"
+    )
+
+    Box(
         modifier = modifier
+            .height(40.dp)
+            .clip(FluentShapes.SearchBox)
+            .background(palette.searchFill)
+            .fluentElevationBorder(FluentShapes.SearchBox, palette.isDark)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-                    .padding(horizontal = 10.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp)
+        ) {
+            FluentStatefulIcon(
+                regularRes = FluentIcons.SearchRegular,
+                filledRes = FluentIcons.SearchFilled,
+                isActive = isFocused || query.isNotEmpty(),
+                contentDescription = "Search apps",
+                tint = if (isFocused) palette.accent else palette.textSecondary,
+                size = 17.dp
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier.weight(1f)
             ) {
-                FluentStatefulIcon(
-                    regularRes = FluentIcons.SearchRegular,
-                    filledRes = FluentIcons.SearchFilled,
-                    isActive = isFocused || query.isNotEmpty(),
-                    contentDescription = "Search apps",
-                    tint = if (isFocused) palette.accent else palette.textSecondary,
-                    size = 17.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = "Search apps…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textTertiary
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = palette.textPrimary
-                        ),
-                        cursorBrush = SolidColor(palette.accent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .onFocusChanged { isFocused = it.isFocused }
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Search apps…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textTertiary
                     )
                 }
-                if (query.isNotEmpty()) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(FluentShapes.Control)
-                            .fluentStylusHover(FluentShapes.Control)
-                            .clickable { onQueryChange("") }
-                    ) {
-                        FluentIcon(
-                            iconRes = FluentIcons.DismissRegular,
-                            contentDescription = "Clear search",
-                            tint = palette.textSecondary,
-                            size = 14.dp
-                        )
-                    }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = palette.textPrimary
+                    ),
+                    cursorBrush = SolidColor(palette.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { isFocused = it.isFocused }
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(FluentShapes.Control)
+                        .fluentStylusHover(FluentShapes.Control)
+                        .clickable { onQueryChange("") }
+                ) {
+                    FluentIcon(
+                        iconRes = FluentIcons.DismissRegular,
+                        contentDescription = "Clear search",
+                        tint = palette.textSecondary,
+                        size = 14.dp
+                    )
                 }
             }
-
-            // Signature WinUI 3 bottom accent focus hairline
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isFocused) 2.dp else 1.dp)
-                    .background(if (isFocused) palette.accent else palette.hairlineStroke)
-            )
         }
+
+        // Signature Windows 11 TextBox bottom focus accent underline (2dp focused / 1dp rest)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (isFocused) 2.dp else 1.dp)
+                .background(underlineColor)
+        )
     }
 }
 
@@ -390,15 +422,15 @@ private fun WP81LetterSectionTile(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp, bottom = 2.dp)
+            .padding(top = 12.dp, bottom = 4.dp)
     ) {
         MicaSurface(
-            shape = FluentShapes.Control,
+            shape = FluentShapes.SearchBox,
             tintColor = palette.micaTileAccentTint,
             accentBorder = palette.accent,
             modifier = Modifier
-                .size(40.dp)
-                .fluentStylusHover(FluentShapes.Control)
+                .size(38.dp)
+                .fluentStylusHover(FluentShapes.SearchBox)
                 .clickable(onClick = onClick)
         ) {
             Box(
@@ -408,8 +440,8 @@ private fun WP81LetterSectionTile(
                 Text(
                     text = letter,
                     style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Light
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Normal
                     ),
                     color = palette.accent
                 )
@@ -418,9 +450,13 @@ private fun WP81LetterSectionTile(
     }
 }
 
+/**
+ * Frameless Windows 11 Start / All Apps list row: app icons render cleanly directly on the
+ * frosted backdrop without dark translucent boxes behind them.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WP81FluentAppRow(
+private fun FramelessFluentAppRow(
     app: AppInfo,
     isPinned: Boolean,
     onClick: () -> Unit,
@@ -438,26 +474,14 @@ private fun WP81FluentAppRow(
                 onClick = onClick,
                 onLongClick = onTogglePin
             )
-            .padding(vertical = 4.dp, horizontal = 4.dp)
+            .padding(vertical = 7.dp, horizontal = 6.dp)
     ) {
-        // WP 8.1 square icon tile in WinUI 3 Mica (4dp nested radius)
-        MicaSurface(
-            shape = FluentShapes.Control,
-            tintColor = palette.micaTileTint,
-            modifier = Modifier.size(40.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                AppIconImage(
-                    app = app,
-                    size = 26.dp
-                )
-            }
-        }
+        AppIconImage(
+            app = app,
+            size = 34.dp
+        )
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         Text(
             text = app.label,
@@ -527,7 +551,7 @@ fun AlphabetJumpGridOverlay(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(FluentShapes.Control)
-                        .background(palette.cardFill)
+                        .background(palette.inactiveTileFill)
                         .fluentElevationBorder(FluentShapes.Control, palette.isDark)
                         .fluentStylusHover(FluentShapes.Control)
                         .clickable(onClick = onDismiss)
@@ -562,7 +586,7 @@ fun AlphabetJumpGridOverlay(
                             .alpha(if (isAvailable) 1f else 0.26f)
                             .clip(FluentShapes.Control)
                             .background(
-                                if (isAvailable) palette.micaTileAccentTint else palette.cardFill
+                                if (isAvailable) palette.micaTileAccentTint else palette.inactiveTileFill
                             )
                             .fluentElevationBorder(
                                 shape = FluentShapes.Control,

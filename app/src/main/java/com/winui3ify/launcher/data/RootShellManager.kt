@@ -6,6 +6,7 @@ import android.provider.Settings
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 enum class RootStatus {
     CHECKING,
@@ -19,6 +20,7 @@ data class QuickSettingsState(
     val wifiEnabled: Boolean? = null,
     val bluetoothEnabled: Boolean? = null,
     val darkModeEnabled: Boolean? = null,
+    val brightnessFraction: Float = 0.65f,
     val busyToggle: String? = null,
     val lastError: String? = null
 )
@@ -58,6 +60,57 @@ class RootShellManager(private val context: Context) {
             val bluetooth = readBluetoothState(isRootGranted)
             val darkMode = readDarkModeState(isRootGranted)
             Triple(wifi, bluetooth, darkMode)
+        }
+
+    suspend fun readBrightnessFraction(isRootGranted: Boolean): Float = withContext(Dispatchers.IO) {
+        val rawSystem = runCatching {
+            Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+        }.getOrNull()
+
+        val value = rawSystem ?: if (isRootGranted) {
+            runCatching {
+                Shell.cmd("settings get system screen_brightness")
+                    .exec()
+                    .out
+                    .firstOrNull()
+                    ?.trim()
+                    ?.toIntOrNull()
+            }.getOrNull()
+        } else {
+            null
+        }
+
+        if (value != null && value >= 0) {
+            (value.toFloat() / 255f).coerceIn(0.05f, 1f)
+        } else {
+            0.65f
+        }
+    }
+
+    suspend fun setSystemBrightness(fraction: Float, isRootGranted: Boolean) =
+        withContext(Dispatchers.IO) {
+            val level = (fraction.coerceIn(0.02f, 1f) * 255f).roundToInt().coerceIn(5, 255)
+            if (isRootGranted) {
+                runCatching {
+                    Shell.cmd(
+                        "settings put system screen_brightness_mode 0",
+                        "settings put system screen_brightness $level"
+                    ).exec()
+                }
+            } else if (Settings.System.canWrite(context)) {
+                runCatching {
+                    Settings.System.putInt(
+                        context.contentResolver,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                    )
+                    Settings.System.putInt(
+                        context.contentResolver,
+                        Settings.System.SCREEN_BRIGHTNESS,
+                        level
+                    )
+                }
+            }
         }
 
     suspend fun setWifiEnabled(enabled: Boolean): Result<Unit> =
