@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.winui3ify.launcher.ui.LauncherScreen
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
 
     private var stylusHoverSnapshot by mutableStateOf(StylusHoverSnapshot())
+    private var homeReturnNonce by mutableIntStateOf(0)
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -48,7 +50,10 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalStylusHoverSnapshot provides stylusHoverSnapshot
                 ) {
-                    LauncherScreen(viewModel = viewModel)
+                    LauncherScreen(
+                        viewModel = viewModel,
+                        homeReturnNonce = homeReturnNonce
+                    )
                 }
             }
         }
@@ -56,8 +61,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Pressing Home while already on the launcher dismisses open flyouts like Windows 11 desktop focus
-        viewModel.closeAllFlyouts()
+        // Pressing Home returns to Page 0 (Start Screen) and dismisses overlays/edit mode
+        viewModel.closeAllOverlays()
+        homeReturnNonce++
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {

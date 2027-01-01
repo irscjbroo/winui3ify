@@ -1,21 +1,19 @@
 # WinUI3ify
 
-A 100% FOSS, root-powered WinUI 3 / Windows 11 Android launcher built with Kotlin, Jetpack Compose, and [libsu](https://github.com/topjohnwu/libsu).
+A 100% FOSS, root-powered Android launcher blending the iconic **Windows Phone 8.1 Mobile** layout with modern **WinUI 3 / Fluent 2** frosted Acrylic/Mica glass, iconography, and stylus-aware design, powered by Kotlin, Jetpack Compose, and [libsu](https://github.com/topjohnwu/libsu).
 
-## Features (v1)
+## Features
 
-- **Android Home Launcher**: Registers `MainActivity` with `CATEGORY_HOME` / `CATEGORY_DEFAULT`, enumerates installed launchable apps, listens for package installs/updates, and persists pinned apps.
-- **WinUI 3 / Fluent UI Shell**:
-  - Bottom frosted Acrylic/Mica taskbar using Android `RenderEffect` blur and a crisp `1px` translucent hairline stroke, featuring a Start button, pinned apps, live clock, and Quick Settings tray trigger.
-  - Start Menu flyout with Pinned tiles, searchable alphabetical All Apps list, and one-tap pin/unpin.
-  - **Stylus Hover Support**: Responds to `MotionEvent.TOOL_TYPE_STYLUS` / `ACTION_HOVER_MOVE` (and Compose stylus/pointer hover) with subtle Fluent hover fill, illuminated border, and radial Reveal glow on taskbar icons, Start tiles, and Quick Settings controls.
+- **Windows Phone 8.1 Layout × WinUI 3 Glass**:
+  - **2-Page Horizontal Panorama**: Swipe smoothly between the **Start Screen Live Tile Mosaic** and the **Alphabetical All Apps** list (or tap Start / All Apps / Search in the floating WinUI 3 Command Bar).
+  - **6-Column Frosted Live Tile Grid**: Supports **Small (`1×1`)**, **Medium (`2×2`)**, and **Wide (`4×2`)** Acrylic/Mica tiles over your live Android wallpaper using Android `RenderEffect` blur and crisp `1px` translucent hairline strokes.
+  - **Built-in Hero Live Tiles**: Wide Clock + Live Battery/CPU Telemetry tile and Medium Root/Quick Status tile at the top of Start.
+  - **WP 8.1 Tile Edit Mode**: Long-press any pinned tile to cycle its size (`Small → Medium → Wide`), reorder it, or unpin it.
+  - **Alphabetical All Apps + A–Z Jump Grid**: Classic WP 8.1 frosted glass letter headers (`#`, `A`–`Z`) that open an interactive 4-column A–Z Jump Grid overlay, paired with a WinUI 3 search bar and one-tap Pin to Start.
+  - **Stylus Hover Support**: Responds to `MotionEvent.TOOL_TYPE_STYLUS` / `ACTION_HOVER_MOVE` (and Compose stylus/pointer hover) with subtle Fluent hover fills, illuminated borders, and radial Reveal glow across tiles, app rows, jump grid tiles, command bar icons, and Quick Settings controls.
 - **Root Quick Settings Flyout (`libsu`)**:
   - Requests and maintains a root shell cleanly, failing gracefully with a status badge and Retry action when root is unavailable.
-  - Windows 11-style Quick Settings toggles powered by root shell commands:
-    - **Wi-Fi** (`svc wifi enable` / `disable`)
-    - **Bluetooth** (`svc bluetooth enable` / `disable`)
-    - **Dark Mode** (`cmd uimode night yes` / `no`)
-  - Live **Battery & CPU** info row (charging state, temperature, CPU utilization/frequency).
+  - Root-powered **Wi-Fi** (`svc wifi`), **Bluetooth** (`svc bluetooth`), and **Dark Mode** (`cmd uimode night`) toggles, plus a live **Battery & CPU** info row.
 
 ## Requirements
 

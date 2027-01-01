@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.winui3ify.launcher.data.AppInfo
 import com.winui3ify.launcher.data.AppRepository
 import com.winui3ify.launcher.data.PinnedAppsStore
+import com.winui3ify.launcher.data.PinnedTile
+import com.winui3ify.launcher.data.PinnedTileConfig
 import com.winui3ify.launcher.data.QuickSettingsState
 import com.winui3ify.launcher.data.RootShellManager
 import com.winui3ify.launcher.data.RootStatus
@@ -22,12 +24,13 @@ import kotlinx.coroutines.launch
 
 data class LauncherUiState(
     val allApps: List<AppInfo> = emptyList(),
-    val pinnedApps: List<AppInfo> = emptyList(),
+    val pinnedTiles: List<PinnedTile> = emptyList(),
     val pinnedKeys: Set<String> = emptySet(),
+    val selectedEditTileKey: String? = null,
     val searchQuery: String = "",
     val isLoadingApps: Boolean = true,
-    val isStartMenuOpen: Boolean = false,
     val isQuickSettingsOpen: Boolean = false,
+    val isJumpListOpen: Boolean = false,
     val quickSettings: QuickSettingsState = QuickSettingsState(),
     val systemMetrics: SystemMetrics = SystemMetrics()
 )
@@ -54,52 +57,68 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingApps = true) }
             val apps = appRepository.loadLaunchableApps()
-            val pinnedKeys = pinnedAppsStore.resolvePinnedKeys(apps)
-            val appByKey = apps.associateBy { it.componentKey }
-            val pinnedApps = pinnedKeys.mapNotNull { appByKey[it] }
-
-            _uiState.update {
-                it.copy(
-                    allApps = apps,
-                    pinnedApps = pinnedApps,
-                    pinnedKeys = pinnedKeys.toSet(),
-                    isLoadingApps = false
-                )
-            }
+            val configs = pinnedAppsStore.resolvePinnedTiles(apps)
+            applyConfigs(apps, configs)
         }
     }
 
     fun launchApp(app: AppInfo) {
-        closeAllFlyouts()
+        closeAllOverlays()
         appRepository.launchApp(app)
     }
 
     fun togglePin(app: AppInfo) {
         val currentState = _uiState.value
-        val currentOrdered = currentState.pinnedApps.map { it.componentKey }
-        val updatedKeys = pinnedAppsStore.togglePin(app.componentKey, currentOrdered)
-        val appByKey = currentState.allApps.associateBy { it.componentKey }
-        val updatedPinned = updatedKeys.mapNotNull { appByKey[it] }
+        val currentConfigs = currentState.pinnedTiles.map {
+            PinnedTileConfig(it.app.componentKey, it.size)
+        }
+        val updatedConfigs = pinnedAppsStore.togglePin(app.componentKey, currentConfigs)
+        applyConfigs(currentState.allApps, updatedConfigs)
+        if (_uiState.value.selectedEditTileKey == app.componentKey) {
+            _uiState.update { it.copy(selectedEditTileKey = null) }
+        }
+    }
 
-        _uiState.update {
-            it.copy(
-                pinnedApps = updatedPinned,
-                pinnedKeys = updatedKeys.toSet()
+    fun cycleTileSize(componentKey: String) {
+        val currentState = _uiState.value
+        val currentConfigs = currentState.pinnedTiles.map {
+            PinnedTileConfig(it.app.componentKey, it.size)
+        }
+        val updatedConfigs = pinnedAppsStore.cycleTileSize(componentKey, currentConfigs)
+        applyConfigs(currentState.allApps, updatedConfigs)
+    }
+
+    fun moveTile(componentKey: String, delta: Int) {
+        val currentState = _uiState.value
+        val currentConfigs = currentState.pinnedTiles.map {
+            PinnedTileConfig(it.app.componentKey, it.size)
+        }
+        val updatedConfigs = pinnedAppsStore.moveTile(componentKey, delta, currentConfigs)
+        applyConfigs(currentState.allApps, updatedConfigs)
+    }
+
+    fun selectEditTile(componentKey: String?) {
+        _uiState.update { state ->
+            state.copy(
+                selectedEditTileKey = if (state.selectedEditTileKey == componentKey) null else componentKey,
+                isQuickSettingsOpen = false
             )
         }
+    }
+
+    fun clearEditTile() {
+        _uiState.update { it.copy(selectedEditTileKey = null) }
     }
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun toggleStartMenu() {
-        _uiState.update { state ->
-            val nextOpen = !state.isStartMenuOpen
-            state.copy(
-                isStartMenuOpen = nextOpen,
-                isQuickSettingsOpen = false,
-                searchQuery = if (nextOpen) state.searchQuery else ""
+    fun setJumpListOpen(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                isJumpListOpen = open,
+                isQuickSettingsOpen = if (open) false else it.isQuickSettingsOpen
             )
         }
     }
@@ -109,8 +128,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 isQuickSettingsOpen = willOpen,
-                isStartMenuOpen = false,
-                searchQuery = ""
+                isJumpListOpen = false,
+                selectedEditTileKey = null
             )
         }
         if (willOpen) {
@@ -119,12 +138,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun closeAllFlyouts() {
+    fun openQuickSettings() {
+        if (_uiState.value.isQuickSettingsOpen) return
         _uiState.update {
             it.copy(
-                isStartMenuOpen = false,
+                isQuickSettingsOpen = true,
+                isJumpListOpen = false,
+                selectedEditTileKey = null
+            )
+        }
+        refreshQuickSettingsStates()
+        sampleMetricsOnce()
+    }
+
+    fun closeAllOverlays() {
+        _uiState.update {
+            it.copy(
                 isQuickSettingsOpen = false,
-                searchQuery = ""
+                isJumpListOpen = false,
+                selectedEditTileKey = null
             )
         }
     }
@@ -161,6 +193,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             optimisticUpdate = { it.copy(darkModeEnabled = target) },
             action = { rootShellManager.setDarkModeEnabled(target) }
         )
+    }
+
+    private fun applyConfigs(apps: List<AppInfo>, configs: List<PinnedTileConfig>) {
+        val appByKey = apps.associateBy { it.componentKey }
+        val pinnedTiles = configs.mapNotNull { config ->
+            appByKey[config.componentKey]?.let { app ->
+                PinnedTile(app = app, size = config.size)
+            }
+        }
+        _uiState.update {
+            it.copy(
+                allApps = apps,
+                pinnedTiles = pinnedTiles,
+                pinnedKeys = pinnedTiles.map { tile -> tile.app.componentKey }.toSet(),
+                isLoadingApps = false
+            )
+        }
     }
 
     private fun initializeRootAndStates(forceRetry: Boolean) {
@@ -261,7 +310,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         metricsPollingJob = viewModelScope.launch {
             while (isActive) {
                 sampleMetricsOnce()
-                val intervalMs = if (_uiState.value.isQuickSettingsOpen) 2_000L else 10_000L
+                val intervalMs = if (_uiState.value.isQuickSettingsOpen) 2_000L else 5_000L
                 delay(intervalMs)
             }
         }
