@@ -36,11 +36,18 @@ data class FluentSettingsState(
 
 class FluentPreferencesStore(private val context: Context) {
 
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val customFontFile: File
         get() = File(context.filesDir, CUSTOM_FONT_FILENAME)
 
+    private fun unlockedPrefs(): android.content.SharedPreferences? {
+        if (!com.winui3ify.launcher.xposed.XposedConfig.isUserUnlocked(context)) return null
+        return runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }.getOrNull()
+    }
+
     fun load(): FluentSettingsState {
+        val prefs = unlockedPrefs() ?: return FluentSettingsState()
         val transparency = prefs.getBoolean(KEY_TRANSPARENCY, true)
         val radius = prefs.getFloat(
             KEY_TILE_RADIUS_DP,
@@ -65,7 +72,7 @@ class FluentPreferencesStore(private val context: Context) {
     }
 
     fun setTransparencyEnabled(enabled: Boolean): FluentSettingsState {
-        prefs.edit().putBoolean(KEY_TRANSPARENCY, enabled).apply()
+        unlockedPrefs()?.edit()?.putBoolean(KEY_TRANSPARENCY, enabled)?.apply()
         return load()
     }
 
@@ -74,12 +81,12 @@ class FluentPreferencesStore(private val context: Context) {
             FluentSettingsState.MIN_LIVE_TILE_RADIUS_DP,
             FluentSettingsState.MAX_LIVE_TILE_RADIUS_DP
         )
-        prefs.edit().putFloat(KEY_TILE_RADIUS_DP, clamped).apply()
+        unlockedPrefs()?.edit()?.putFloat(KEY_TILE_RADIUS_DP, clamped)?.apply()
         return load()
     }
 
     fun setThemeMode(mode: AppThemeMode): FluentSettingsState {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        unlockedPrefs()?.edit()?.putString(KEY_THEME_MODE, mode.name)?.apply()
         return load()
     }
 
@@ -102,14 +109,14 @@ class FluentPreferencesStore(private val context: Context) {
             tempFile.delete()
 
             val displayName = resolveDisplayName(uri) ?: "Custom Font.ttf"
-            prefs.edit().putString(KEY_CUSTOM_FONT_NAME, displayName).apply()
+            unlockedPrefs()?.edit()?.putString(KEY_CUSTOM_FONT_NAME, displayName)?.apply()
             load()
         }
     }
 
     fun clearCustomFont(): FluentSettingsState {
         runCatching { customFontFile.delete() }
-        prefs.edit().remove(KEY_CUSTOM_FONT_NAME).apply()
+        unlockedPrefs()?.edit()?.remove(KEY_CUSTOM_FONT_NAME)?.apply()
         return load()
     }
 

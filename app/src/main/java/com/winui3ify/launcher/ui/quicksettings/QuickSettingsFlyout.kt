@@ -100,7 +100,7 @@ fun QuickSettingsFlyout(
 }
 
 @Composable
-private fun QuickSettingsCard(
+fun QuickSettingsCard(
     state: QuickSettingsState,
     metrics: SystemMetrics,
     mediaState: MediaControlState,
@@ -283,7 +283,7 @@ private fun QuickSettingsCard(
  * the left side of the bright cyan fill and crisp tabular percentage text on the right.
  */
 @Composable
-private fun SurfaceDuoPillSlider(
+fun SurfaceDuoPillSlider(
     value: Float,
     @DrawableRes iconRes: Int,
     contentDescription: String,

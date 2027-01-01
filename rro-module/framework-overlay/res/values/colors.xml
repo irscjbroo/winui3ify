@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WinUI 3 / Fluent 2 luminous cyan accent fallback -->
+    <color name="accent_device_default_dark">#FF60CDFF</color>
+    <color name="accent_device_default_light">#FF0067C0</color>
+    <color name="system_accent1_200">#FF60CDFF</color>
+    <color name="system_accent1_600">#FF0067C0</color>
+
+    <!-- Cool Fluent dark-slate dialog & surface palette -->
+    <color name="background_floating_device_default_dark">#FF202632</color>
+    <color name="background_device_default_dark">#FF1C212B</color>
+    <color name="surface_dark">#FF202632</color>
+    <color name="surface_header_dark_sysui">#FF141820</color>
+</resources>

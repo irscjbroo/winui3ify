@@ -7,6 +7,11 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- Required for global WinUI 3 Quick Settings & Volume overlays over any app -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -43,6 +48,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Global WinUI 3 Quick Settings & Volume Flyout Overlay Service -->
+        <service
+            android:name=".overlay.WinUiOverlayService"
+            android:directBootAware="true"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            tools:ignore="ExportedService">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="WinUI 3 global Quick Settings and Volume flyout overlays" />
+        </service>
+
+        <!-- Receives explicit SystemUI hook triggers & diagnostic reports from Xposed module -->
+        <receiver
+            android:name=".xposed.SystemInjectionReceiver"
+            android:directBootAware="true"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.winui3ify.launcher.ACTION_SHOW_GLOBAL_QS" />
+                <action android:name="com.winui3ify.launcher.ACTION_SHOW_GLOBAL_VOLUME" />
+                <action android:name="com.winui3ify.launcher.ACTION_HOOK_DIAGNOSTICS" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

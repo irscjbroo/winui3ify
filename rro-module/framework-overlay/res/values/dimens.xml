@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WinUI 3 / Fluent 2 floating dialog & surface corner radius -->
+    <dimen name="config_dialogCornerRadius">8dp</dimen>
+    <dimen name="config_bottomDialogCornerRadius">8dp</dimen>
+    <dimen name="config_progressBarCornerRadius">4dp</dimen>
+</resources>

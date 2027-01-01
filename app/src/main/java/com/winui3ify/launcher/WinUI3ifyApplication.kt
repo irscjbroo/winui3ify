@@ -2,6 +2,7 @@ package com.winui3ify.launcher
 
 import android.app.Application
 import com.topjohnwu.superuser.Shell
+import com.winui3ify.launcher.xposed.XposedBridgeState
 
 class WinUI3ifyApplication : Application() {
 
@@ -15,5 +16,12 @@ class WinUI3ifyApplication : Application() {
                     .setTimeout(10)
             )
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Direct-Boot-safe: only touches Device Protected Storage and XposedServiceHelper;
+        // never accesses credential-protected SharedPreferences before UserManager.isUserUnlocked().
+        XposedBridgeState.initialize(this)
     }
 }

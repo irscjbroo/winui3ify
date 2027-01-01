@@ -1,0 +1,6 @@
+id=winui3ify_fluent_rro
+name=WinUI3ify Fluent RRO
+version=v1.0.0
+versionCode=1
+author=irscjbroo
+description=Systemless WinUI 3 / Fluent 2 RRO overlays for Android 14-16 QPR2 (8dp dialog & QS radii, cool slate surfaces, #60CDFF cyan accent fallback, and Fluent status bar icons). KernelSU Safe Mode compatible.

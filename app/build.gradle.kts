@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.winui3ify.launcher"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.winui3ify.launcher"
         minSdk = 34
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.2.0-fluent"
+        versionCode = 2
+        versionName = "0.3.0-xposed102"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -74,6 +74,9 @@ dependencies {
     implementation(libs.haze)
     implementation(libs.haze.materials)
     implementation(libs.fluent.system.icons)
+
+    compileOnly(libs.libxposed.api)
+    implementation(libs.libxposed.service)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- WinUI 3 / Fluent 2 8dp Quick Settings & Notification corner radii -->
+    <dimen name="qs_corner_radius">8dp</dimen>
+    <dimen name="notification_corner_radius">8dp</dimen>
+    <dimen name="qs_tile_corner_radius">8dp</dimen>
+    <dimen name="notification_scrim_corner_radius">8dp</dimen>
+</resources>

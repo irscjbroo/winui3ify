@@ -122,6 +122,18 @@ class RootShellManager(private val context: Context) {
     suspend fun setDarkModeEnabled(enabled: Boolean): Result<Unit> =
         executeRootToggle(if (enabled) "cmd uimode night yes" else "cmd uimode night no")
 
+    suspend fun grantOverlayPermission(): Result<Unit> =
+        executeRootToggle("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+
+    suspend fun softRestartSystemUi(): Result<Unit> =
+        executeRootToggle("pkill -f com.android.systemui")
+
+    suspend fun readXposedDiagnosticsLogcat(): List<String> = withContext(Dispatchers.IO) {
+        readShellLines("logcat -d -s WinUI3ifyXposed:I -t 40")
+            .orEmpty()
+            .filter { it.isNotBlank() && !it.startsWith("---------") }
+    }
+
     suspend fun readShellLines(command: String): List<String>? = withContext(Dispatchers.IO) {
         val shell = Shell.getCachedShell()
         if (shell == null || !shell.isRoot) return@withContext null

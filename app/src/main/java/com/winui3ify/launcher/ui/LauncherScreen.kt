@@ -315,11 +315,17 @@ fun LauncherScreen(
                     .padding(bottom = 66.dp, start = 12.dp, end = 12.dp, top = 12.dp)
             )
 
-            // 3. Fluent Settings Flyout (Theme Mode, Transparency, Tile Radius, Custom .ttf Font)
+            // 3. Fluent Settings + System Injection Control Center Flyout
             FluentSettingsFlyout(
                 visible = uiState.activeFlyout == ActiveFlyout.SETTINGS,
                 settings = uiState.fluentSettings,
                 fontFeedbackMessage = uiState.fontFeedbackMessage,
+                rootStatus = uiState.quickSettings.rootStatus,
+                hasOverlayPermission = uiState.hasOverlayPermission,
+                xposedStatus = uiState.xposedStatus,
+                injectionSettings = uiState.injectionSettings,
+                injectionFeedback = uiState.injectionFeedback,
+                hookDiagnostics = uiState.hookDiagnostics,
                 onThemeModeChange = viewModel::setThemeMode,
                 onToggleTransparency = viewModel::setTransparencyEnabled,
                 onTileRadiusChange = viewModel::setLiveTileRadiusDp,
@@ -335,6 +341,24 @@ fun LauncherScreen(
                     )
                 },
                 onResetCustomFont = viewModel::resetCustomFont,
+                onGrantOverlayViaRoot = viewModel::grantOverlayPermissionViaRoot,
+                onToggleMasterInjection = { enabled ->
+                    viewModel.updateInjectionSettings { it.copy(masterEnabled = enabled) }
+                },
+                onToggleQsIntercept = { enabled ->
+                    viewModel.updateInjectionSettings { it.copy(interceptQuickSettings = enabled) }
+                },
+                onToggleVolumeIntercept = { enabled ->
+                    viewModel.updateInjectionSettings { it.copy(interceptVolumeFlyout = enabled) }
+                },
+                onToggleClockPolish = { enabled ->
+                    viewModel.updateInjectionSettings { it.copy(polishStatusBarClock = enabled) }
+                },
+                onToggleCornerTrigger = viewModel::setCornerTriggerEnabled,
+                onTestGlobalQs = viewModel::testGlobalQuickSettings,
+                onTestGlobalVolume = viewModel::testGlobalVolumeFlyout,
+                onSoftRestartSystemUi = viewModel::softRestartSystemUi,
+                onRefreshDiagnostics = viewModel::refreshHookDiagnostics,
                 onClose = viewModel::closeAllOverlays,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,11 @@ import com.winui3ify.launcher.data.RootShellManager
 import com.winui3ify.launcher.data.RootStatus
 import com.winui3ify.launcher.data.SystemMetrics
 import com.winui3ify.launcher.data.SystemMetricsProvider
+import com.winui3ify.launcher.overlay.WinUiOverlayService
+import com.winui3ify.launcher.xposed.SystemInjectionPrefsStore
+import com.winui3ify.launcher.xposed.SystemInjectionSettings
+import com.winui3ify.launcher.xposed.XposedBridgeState
+import com.winui3ify.launcher.xposed.XposedFrameworkStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,14 +76,21 @@ data class LauncherUiState(
     val fluentSettings: FluentSettingsState = FluentSettingsState(),
     val fontFeedbackMessage: String? = null,
     val mediaState: MediaControlState = MediaControlState(),
-    val notifications: List<LauncherNotification> = emptyList()
+    val notifications: List<LauncherNotification> = emptyList(),
+    val injectionSettings: SystemInjectionSettings = SystemInjectionSettings(),
+    val xposedStatus: XposedFrameworkStatus = XposedFrameworkStatus(),
+    val hasOverlayPermission: Boolean = false,
+    val injectionFeedback: String? = null,
+    val hookDiagnostics: List<String> = emptyList()
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val appContext = application.applicationContext
     private val appRepository = AppRepository(application)
     private val pinnedAppsStore = PinnedAppsStore(application)
     private val fluentPreferencesStore = FluentPreferencesStore(application)
+    private val injectionPrefsStore = SystemInjectionPrefsStore(application)
     private val rootShellManager = RootShellManager(application)
     private val systemMetricsProvider = SystemMetricsProvider(application, rootShellManager)
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -85,7 +98,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(
         LauncherUiState(
             fluentSettings = fluentPreferencesStore.load(),
-            mediaState = readMediaState()
+            mediaState = readMediaState(),
+            injectionSettings = injectionPrefsStore.load(),
+            xposedStatus = XposedBridgeState.frameworkStatus.value,
+            hasOverlayPermission = Settings.canDrawOverlays(application),
+            hookDiagnostics = XposedBridgeState.diagnostics.value
         )
     )
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -97,6 +114,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshInstalledApps()
         initializeRootAndStates(forceRetry = false)
         startMetricsPolling()
+        observeXposedBridge()
+    }
+
+    private fun observeXposedBridge() {
+        viewModelScope.launch {
+            XposedBridgeState.frameworkStatus.collect { status ->
+                _uiState.update { it.copy(xposedStatus = status) }
+            }
+        }
+        viewModelScope.launch {
+            XposedBridgeState.diagnostics.collect { lines ->
+                if (lines.isNotEmpty()) {
+                    _uiState.update { it.copy(hookDiagnostics = lines) }
+                }
+            }
+        }
     }
 
     fun refreshInstalledApps() {
@@ -176,13 +209,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 activeFlyout = next,
                 isJumpListOpen = false,
                 selectedEditTileKey = null,
-                fontFeedbackMessage = if (next == ActiveFlyout.SETTINGS) it.fontFeedbackMessage else null
+                fontFeedbackMessage = if (next == ActiveFlyout.SETTINGS) it.fontFeedbackMessage else null,
+                injectionFeedback = if (next == ActiveFlyout.SETTINGS) it.injectionFeedback else null,
+                hasOverlayPermission = Settings.canDrawOverlays(appContext)
             )
         }
         if (next == ActiveFlyout.QUICK_SETTINGS) {
             refreshQuickSettingsStates()
             refreshMediaState()
             sampleMetricsOnce()
+        } else if (next == ActiveFlyout.SETTINGS) {
+            refreshHookDiagnostics()
         }
     }
 
@@ -197,7 +234,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 activeFlyout = ActiveFlyout.NONE,
                 isJumpListOpen = false,
                 selectedEditTileKey = null,
-                fontFeedbackMessage = null
+                fontFeedbackMessage = null,
+                injectionFeedback = null
             )
         }
     }
@@ -246,6 +284,110 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 fluentSettings = updated,
                 fontFeedbackMessage = "Restored bundled Selawik font"
             )
+        }
+    }
+
+    // --- System Injection & Global Overlays ---
+
+    fun refreshOverlayPermission() {
+        _uiState.update { it.copy(hasOverlayPermission = Settings.canDrawOverlays(appContext)) }
+    }
+
+    fun grantOverlayPermissionViaRoot() {
+        viewModelScope.launch {
+            val result = rootShellManager.grantOverlayPermission()
+            delay(180L)
+            val granted = Settings.canDrawOverlays(appContext)
+            _uiState.update {
+                it.copy(
+                    hasOverlayPermission = granted,
+                    injectionFeedback = when {
+                        granted -> "Overlay permission granted via KernelSU root"
+                        result.isFailure -> result.exceptionOrNull()?.message
+                            ?: "Root unavailable — grant overlay permission in Android Settings"
+                        else -> "Updated appops; verify overlay permission"
+                    }
+                )
+            }
+        }
+    }
+
+    fun updateInjectionSettings(transform: (SystemInjectionSettings) -> SystemInjectionSettings) {
+        val updated = transform(_uiState.value.injectionSettings)
+        injectionPrefsStore.save(updated)
+        XposedBridgeState.syncSettingsToRemote(updated)
+        _uiState.update { it.copy(injectionSettings = updated) }
+    }
+
+    fun setCornerTriggerEnabled(enabled: Boolean) {
+        updateInjectionSettings { it.copy(cornerTriggerEnabled = enabled) }
+        if (Settings.canDrawOverlays(appContext)) {
+            WinUiOverlayService.setCornerTrigger(appContext, enabled)
+            _uiState.update {
+                it.copy(
+                    injectionFeedback = if (enabled) {
+                        "Invisible top-right swipe strip active over all apps"
+                    } else {
+                        "Top-right corner trigger strip disabled"
+                    }
+                )
+            }
+        } else if (enabled) {
+            _uiState.update {
+                it.copy(injectionFeedback = "Grant Overlay Permission first to activate the corner trigger")
+            }
+        }
+    }
+
+    fun testGlobalQuickSettings() {
+        if (!Settings.canDrawOverlays(appContext)) {
+            _uiState.update {
+                it.copy(injectionFeedback = "Grant Overlay Permission first to launch Global Quick Settings")
+            }
+            return
+        }
+        closeAllOverlays()
+        WinUiOverlayService.showQuickSettings(appContext)
+    }
+
+    fun testGlobalVolumeFlyout() {
+        if (!Settings.canDrawOverlays(appContext)) {
+            _uiState.update {
+                it.copy(injectionFeedback = "Grant Overlay Permission first to launch Global Volume Flyout")
+            }
+            return
+        }
+        closeAllOverlays()
+        WinUiOverlayService.showVolumeFlyout(appContext)
+    }
+
+    fun softRestartSystemUi() {
+        viewModelScope.launch {
+            val result = rootShellManager.softRestartSystemUi()
+            _uiState.update {
+                it.copy(
+                    injectionFeedback = if (result.isSuccess) {
+                        "Soft-restarted SystemUI"
+                    } else {
+                        result.exceptionOrNull()?.message ?: "Root required to soft-restart SystemUI"
+                    }
+                )
+            }
+        }
+    }
+
+    fun refreshHookDiagnostics() {
+        viewModelScope.launch {
+            val saved = injectionPrefsStore.loadDiagnostics()
+            val logcatLines = if (_uiState.value.quickSettings.rootStatus == RootStatus.GRANTED) {
+                rootShellManager.readXposedDiagnosticsLogcat()
+            } else {
+                emptyList()
+            }
+            val merged = (saved + logcatLines).distinct().takeLast(50)
+            if (merged.isNotEmpty()) {
+                _uiState.update { it.copy(hookDiagnostics = merged) }
+            }
         }
     }
 
@@ -381,8 +523,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             val (status, detail) = rootShellManager.ensureRootShell(forceRetry = forceRetry)
             val isGranted = status == RootStatus.GRANTED
+
+            // Auto-grant SYSTEM_ALERT_WINDOW via libsu when root is available
+            if (isGranted && !Settings.canDrawOverlays(appContext)) {
+                rootShellManager.grantOverlayPermission()
+            }
+
             val (wifi, bluetooth, darkMode) = rootShellManager.readToggleStates(isGranted)
             val brightness = rootShellManager.readBrightnessFraction(isGranted)
+            val overlayGranted = Settings.canDrawOverlays(appContext)
+
+            // Restore corner trigger strip if previously enabled and overlay permission is ready
+            val inj = injectionPrefsStore.load()
+            if (inj.cornerTriggerEnabled && overlayGranted) {
+                WinUiOverlayService.setCornerTrigger(appContext, true)
+            }
 
             val timeLabel = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
             val initialNotifications = buildList {
@@ -390,7 +545,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     LauncherNotification(
                         id = "root_shell_status",
                         appTitle = "WinUI3ify Shell",
-                        title = if (isGranted) "Root shell connected" else "Root access not granted",
+                        title = if (isGranted) "KernelSU / Root shell active" else "Root access not granted",
                         body = detail,
                         timestampLabel = timeLabel,
                         isAccent = isGranted
@@ -399,9 +554,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 add(
                     LauncherNotification(
                         id = "fluent_tips",
-                        appTitle = "Fluent Shell",
-                        title = "WP 8.1 × WinUI 3 ready",
-                        body = "Hold any Start tile to resize or reorder. Open Fluent Settings for Light/Dark mode, corner radius, transparency, or custom .ttf fonts.",
+                        appTitle = "System Injection",
+                        title = "Global Overlays & Xposed API 102 ready",
+                        body = "Open Fluent Settings → System Injection to test global overlays or enable SystemUI hooks.",
                         timestampLabel = timeLabel
                     )
                 )
@@ -418,10 +573,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         brightnessFraction = brightness,
                         lastError = null
                     ),
+                    hasOverlayPermission = overlayGranted,
                     notifications = if (it.notifications.isEmpty()) initialNotifications else it.notifications
                 )
             }
             sampleMetricsOnce()
+            refreshHookDiagnostics()
         }
     }
 
